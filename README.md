@@ -1,119 +1,45 @@
-# Hungry Cheetha Job Hunter
+# Hungry cheetha - job hunter
 
-A Chrome extension (Manifest V3) that hunts jobs for you without the repetitive work. Save jobs from any job site into a queue, upload your resume once, and see how well each job matches you. The extension opens each saved job and autofills the application form. You review every application and click Apply yourself.
+A Chrome extension that reads your resume, lets you confirm your roles and skills, and then pulls the latest matching jobs from several job sites into one list — with saved jobs, one-click apply and analytics.
 
-> **Status:** In development (v0.1). Built as a course project for learning Chrome extension development.
+## Install in Chrome
 
-## Why
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Choose **Load unpacked** and select this `job-compass` folder (the one with `manifest.json`).
+3. Click the extension icon → **Open dashboard**. After any code change, rebuild (below) and press reload on the extension card.
 
-Applying to many jobs means typing the same details again and again (name, phone, experience, notice period, links) and guessing which jobs actually fit your resume. Hungry Cheetha Job Hunter removes the repetition and shows a match percentage, while keeping you in control of what gets submitted.
+## The flow
 
-## Features
+1. **Upload resume** (PDF, DOCX or TXT, dropped or browsed). It is parsed on your device into target roles, skills, years of experience and city.
+2. **Confirm** — edit the role and skill chips, experience and location. Nothing is searched until you confirm.
+3. **Jobs** — choose how recent (1h, 6h, 12h, **24h**, 3d, 7d, 30d), pick platforms, press **Get latest jobs**. Results are merged, de-duplicated (the same job on two sites becomes one card tagged with both) and ranked by match to your profile. Filter by search, location and minimum match.
+4. **Save** jobs with the bookmark. **Apply** opens the original posting in a new tab; you can then mark it applied.
+5. **Saved** — track each job as Saved / Applied / Interview / Offer / Rejected, with notes.
+6. **Analytics** — jobs by platform, freshness, application funnel, 14-day activity, skills in demand vs your skills, top hiring companies.
 
-### Version 1 (current scope)
-- **Save to queue:** save a job from any job page with one click or a right-click menu. Title, company, description and URL are captured.
-- **Resume upload:** upload your PDF resume once. Text is extracted locally in the browser (pdf.js) and your skills, experience and contact details are stored in your profile.
-- **Match percentage:** each saved job gets a score based on matched skills, experience and title similarity, plus a list of matched and missing skills.
-- **Apply queue:** open saved jobs one by one in new tabs. Form fields are autofilled from your profile, and missing required fields are highlighted.
-- **Human in the loop:** you review and click Apply on every job. Nothing is submitted automatically.
-- **Tracker:** each job has a status (saved, in progress, applied, skipped) and optional notes.
+## Sources
 
-### Planned (AI integration)
-- LLM-based match analysis with reasons and suggestions
-- Tailored cover letter for each job
-- AI answers for custom application questions
-- Job discovery from public job APIs, ranked against your resume
+| Source | How it is read | Notes |
+|---|---|---|
+| LinkedIn | public guest search listings | date filter applied by LinkedIn; requests are paced because LinkedIn throttles bursts |
+| Naukri | its search page, opened in a background tab of your browser | needs naukri.com to load in your Chrome |
+| Indeed (India) | its search page, opened in a background tab | Cloudflare often blocks automated access |
+| Foundit | its search page, opened in a background tab | best effort |
+| Career pages | public Greenhouse / Lever / Ashby job boards | edit the company list in **Profile → Company career pages** |
+| Remotive, Arbeitnow | open APIs | remote-first boards; Arbeitnow is off by default |
 
-## How the match percentage works
-
-```
-score = 0.7 x skill match + 0.2 x experience fit + 0.1 x title similarity
-skill match = skills found in both resume and job / skills the job asks for
-```
-
-The rule-based score runs instantly on every job. An AI-powered analysis (planned) will run on demand and catch related terms that keywords miss.
-
-## Supported sites
-
-Works best on LinkedIn, Naukri and Indeed. A generic fallback (page metadata and structured job data) is used for other job pages. Site layouts change often, so site-specific selectors may need updates.
-
-## How it works
-
-1. **Save:** `capture.js` reads the job details from the page and stores them in the queue.
-2. **Match:** `matcher.js` compares the job with your parsed resume and calculates the match percentage.
-3. **Apply:** `background.js` opens the next saved job. `autofill.js` fills the form using your profile and shows a small panel with Applied, Skip and Next buttons.
-4. **Track:** status updates are saved, and the popup shows a summary.
-
-## Project structure
-
-```
-Hungry-Cheetha-job-hunter/
-├── manifest.json        # Permissions, supported sites, entry files
-├── background.js        # Queue engine, tab control, message handling
-├── popup.html / .js     # Queue list, match scores, Start applying button
-├── options.html / .js   # Edit profile and upload resume
-├── content/
-│   ├── capture.js       # Reads job details from the page
-│   └── autofill.js      # Fills forms, shows the floating panel
-└── lib/
-    ├── storage.js       # Save and read jobs and profile
-    ├── fieldMap.js      # Maps form labels to profile fields
-    ├── resumeParser.js  # Extracts text and skills from PDF resumes
-    ├── matcher.js       # Calculates the match percentage
-    ├── pdf.min.js       # Bundled pdf.js library
-    └── ai.js            # Planned: AI match analysis, cover letters, answers
-```
-
-## Installation (development)
-
-1. Clone the repository:
-   ```
-   git clone https://github.com/NSathvikSriram/Hungry-Cheetha-job-hunter.git
-   ```
-2. Open `chrome://extensions` in Chrome.
-3. Turn on **Developer mode**.
-4. Click **Load unpacked** and select the project folder.
-5. Pin the extension and open **Options** to fill in your profile and upload your resume.
-
-## Usage
-
-1. Fill in your profile and upload your resume on the Options page.
-2. Browse to a job page and click **Save to queue** (or right-click and choose it).
-3. Open the popup to see each job's match percentage.
-4. Click **Start applying**, review the autofilled form, click Apply on the site, then mark the job as Applied or Skip in the panel.
+These job sites have no official public job-search API, so the first four are read the way a browser would, and **any of them can stop working or return nothing when the site changes, throttles or blocks the request**. Each platform reports its own status on the chips above the list, so one failing never breaks the rest. When a platform fails, a banner offers a link to run the same search on that site directly. Check each site's terms before relying on automated access. Career pages and the remote boards use their documented public APIs and are the most dependable.
 
 ## Privacy
 
-- Your profile, resume text and saved jobs are stored locally in your browser (`chrome.storage`). PDF parsing happens in the browser.
-- Nothing is sent anywhere unless you enable the optional AI features, which will send only what is needed for that request.
+The resume is processed locally and never uploaded or stored. Profile, saved jobs and the last fetch are kept in Chrome extension storage on this device (not encrypted). **Profile → Delete all saved data** clears everything. Requests go only to the job sites listed above. Naukri, Indeed and Foundit searches open as background tabs in your browser and close automatically.
 
-## Responsible use
+## Source and rebuild
 
-Many job sites restrict automated applications in their terms of service. Hungry Cheetha Job Hunter is designed as an assistant: it fills forms, but you decide and submit each application yourself. Use it in line with the terms of the sites you use.
+Entry point `src.js`, modules in `src/` (`resume.js` parsing, `providers.js` job sources, `match.js` scoring and de-duplication, `analytics.js`, `store.js`, `util.js`). With Node.js installed run `npm install` then `npm run build`; this writes `app.js` and copies the PDF worker. If your default npm registry is unreachable, use `npm install --registry https://registry.npmjs.org/`. Third-party notices are in `licenses/`.
 
-## Roadmap
+## Limitations
 
-- [ ] Project skeleton and manifest
-- [ ] Save job from page (capture.js)
-- [ ] Profile page and storage
-- [ ] PDF resume parsing
-- [ ] Match percentage (rule-based)
-- [ ] Autofill with field matching
-- [ ] Queue runner and floating panel
-- [ ] Tracker with statuses and notes
-- [ ] Export queue to CSV
-- [ ] AI match analysis
-- [ ] AI cover letter and question answering
-- [ ] Job discovery from public APIs
-
-## Tech stack
-
-JavaScript, Chrome Extensions API (Manifest V3), `chrome.storage`, content scripts, service worker, pdf.js.
-
-## Author
-
-[NSathvikSriram](https://github.com/NSathvikSriram)
-
-## License
-
-MIT
+- Resume extraction is keyword-based and can miss skills or misread experience — that is why there is a confirmation step. Scanned PDFs need OCR and are not supported.
+- Match % compares your skills and roles with the job title and whatever description the site returns; some sites return titles only.
+- The extension never submits applications for you; Apply opens the employer's or site's own page.

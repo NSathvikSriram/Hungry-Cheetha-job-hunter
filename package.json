@@ -1,0 +1,11 @@
+﻿{
+  "name": "hungry-cheetha-job-hunter",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src.js --bundle --platform=browser --target=chrome120 --outfile=app.js && node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','pdf.worker.min.mjs')\""
+  },
+  "dependencies": {"mammoth": "1.13.1", "pdfjs-dist": "6.5.438"},
+  "devDependencies": {"esbuild": "0.28.2"}
+}
+
