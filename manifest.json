@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Hungry cheetha - job hunter",
-  "version": "0.2.0",
-  "description": "Upload your resume, confirm your profile, and get the latest matching jobs from LinkedIn, Naukri, Indeed, Foundit and company career pages.",
+  "version": "0.3.0",
+  "description": "Upload your resume, confirm your profile (read normally or with AI), and get the latest matching jobs from LinkedIn, Naukri, Indeed, Foundit and company career pages.",
   "permissions": [
     "storage",
     "scripting"
@@ -16,7 +16,9 @@
     "https://api.lever.co/*",
     "https://api.ashbyhq.com/*",
     "https://remotive.com/*",
-    "https://www.arbeitnow.com/*"
+    "https://www.arbeitnow.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*"
   ],
   "action": {
     "default_title": "Open Hungry cheetha - job hunter",

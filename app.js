@@ -17678,9 +17678,9 @@
     if (typeof html === "string") {
       const p = document.createElement("p");
       p.dir = dir || "auto";
-      const lines = html.split(/\r\n?|\n/);
-      for (let i = 0, ii = lines.length; i < ii; ++i) {
-        const line = lines[i];
+      const lines2 = html.split(/\r\n?|\n/);
+      for (let i = 0, ii = lines2.length; i < ii; ++i) {
+        const line = lines2[i];
         p.append(document.createTextNode(line));
         if (i < ii - 1) {
           p.append(document.createElement("br"));
@@ -40940,14 +40940,14 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     #parentScale;
     #rotation;
     #thickness;
-    build(lines, parentWidth, parentHeight, parentScale, rotation, thickness, innerMargin) {
+    build(lines2, parentWidth, parentHeight, parentScale, rotation, thickness, innerMargin) {
       this.#parentWidth = parentWidth;
       this.#parentHeight = parentHeight;
       this.#parentScale = parentScale;
       this.#rotation = rotation;
       this.#thickness = thickness;
       this.#innerMargin = innerMargin ?? 0;
-      this.#lines = lines;
+      this.#lines = lines2;
       this.#computeBbox();
     }
     get thickness() {
@@ -41040,7 +41040,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     }
     static deserialize(pageX, pageY, pageWidth, pageHeight, innerMargin, {
       paths: {
-        lines,
+        lines: lines2,
         points
       },
       rotation,
@@ -41078,20 +41078,20 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
           sy = -1 / pageWidth;
           break;
       }
-      if (!lines) {
-        lines = [];
+      if (!lines2) {
+        lines2 = [];
         for (const point of points) {
           const len = point.length;
           if (len === 2) {
-            lines.push(new Float32Array([NaN, NaN, NaN, NaN, point[0], point[1]]));
+            lines2.push(new Float32Array([NaN, NaN, NaN, NaN, point[0], point[1]]));
             continue;
           }
           if (len === 4) {
-            lines.push(new Float32Array([NaN, NaN, NaN, NaN, point[0], point[1], NaN, NaN, NaN, NaN, point[2], point[3]]));
+            lines2.push(new Float32Array([NaN, NaN, NaN, NaN, point[0], point[1], NaN, NaN, NaN, NaN, point[2], point[3]]));
             continue;
           }
           const line = new Float32Array(3 * len);
-          lines.push(line);
+          lines2.push(line);
           let [x1, y1, x2, y2] = point.subarray(0, 4);
           line.set([NaN, NaN, NaN, NaN, x1, y1], 0);
           for (let i = 4; i <= len; i += 2) {
@@ -41103,9 +41103,9 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
           }
         }
       }
-      for (let i = 0, ii = lines.length; i < ii; i++) {
+      for (let i = 0, ii = lines2.length; i < ii; i++) {
         newLines.push({
-          line: rescaleFn(lines[i].map((x) => x ?? NaN), tx, ty, sx, sy),
+          line: rescaleFn(lines2[i].map((x) => x ?? NaN), tx, ty, sx, sy),
           points: rescaleFn(points[i].map((x) => x ?? NaN), tx, ty, sx, sy)
         });
       }
@@ -41560,7 +41560,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
         return this.serializeDeleted();
       }
       const {
-        lines,
+        lines: lines2,
         points
       } = this.serializeDraw(isForCopying);
       const {
@@ -41575,7 +41575,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
         opacity,
         thickness,
         paths: {
-          lines,
+          lines: lines2,
           points
         }
       });
@@ -42034,7 +42034,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       });
     }
     static processDrawnLines({
-      lines,
+      lines: lines2,
       pageWidth,
       pageHeight,
       rotation,
@@ -42049,8 +42049,8 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
         curves,
         width,
         height
-      } = lines;
-      const thickness = lines.thickness ?? 0;
+      } = lines2;
+      const thickness = lines2.thickness ?? 0;
       const linesAndPoints = [];
       const ratio = Math.min(pageWidth / width, pageHeight / height);
       const xScale = ratio / pageWidth;
@@ -42345,7 +42345,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       if (this._drawId === null) {
         if (this.#signatureData) {
           const {
-            lines,
+            lines: lines2,
             mustSmooth,
             areContours,
             description,
@@ -42360,7 +42360,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
             rotation
           } = this.parent.viewport;
           const outline = SignatureExtractor.processDrawnLines({
-            lines,
+            lines: lines2,
             pageWidth,
             pageHeight,
             rotation,
@@ -42552,7 +42552,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
         return null;
       }
       const {
-        lines,
+        lines: lines2,
         points
       } = this.serializeDraw(isForCopying);
       const {
@@ -42569,13 +42569,13 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       this.addComment(serialized);
       if (isForCopying) {
         serialized.paths = {
-          lines,
+          lines: lines2,
           points
         };
         serialized.uuid = this.#signatureUUID;
         serialized.isCopy = true;
       } else {
-        serialized.lines = lines;
+        serialized.lines = lines2;
       }
       if (this.#description) {
         serialized.accessibilityData = {
@@ -45425,7 +45425,14 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     // { fetchedAt, hours, location, jobs[], status{} }
     seen: [],
     // ids of jobs already shown, to mark new ones
-    settings: { hours: 24, minMatch: 40, sort: "match", platforms: Object.fromEntries(PLATFORMS.map((p) => [p.id, p.on])), careerPages: DEFAULT_CAREER_PAGES }
+    settings: {
+      hours: 24,
+      minMatch: 40,
+      sort: "match",
+      platforms: Object.fromEntries(PLATFORMS.map((p) => [p.id, p.on])),
+      careerPages: DEFAULT_CAREER_PAGES,
+      ai: { provider: "gemini", gemini: { model: "gemini-3.5-flash-lite", key: "" }, claude: { model: "claude-haiku-5-5", key: "" } }
+    }
   };
   var KEYS = ["profile", "saved", "cache", "seen", "settings"];
   async function load() {
@@ -45435,7 +45442,13 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     state.cache = data.cache || null;
     state.seen = Array.isArray(data.seen) ? data.seen : [];
     const s = data.settings || {};
-    state.settings = { ...state.settings, ...s, platforms: { ...state.settings.platforms, ...s.platforms || {} } };
+    state.settings = {
+      ...state.settings,
+      ...s,
+      platforms: { ...state.settings.platforms, ...s.platforms || {} },
+      ai: { ...state.settings.ai, ...s.ai || {}, gemini: { ...state.settings.ai.gemini, ...s.ai?.gemini || {} }, claude: { ...state.settings.ai.claude, ...s.ai?.claude || {} } }
+    };
+    if (state.settings.ai.gemini.model === "gemini-2.5-flash") state.settings.ai.gemini.model = "gemini-3.5-flash-lite";
   }
   var persist = (...keys) => chrome.storage.local.set(Object.fromEntries((keys.length ? keys : KEYS).map((k) => [k, state[k]])));
   async function wipe() {
@@ -45547,6 +45560,196 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     </div>`;
   }
 
+  // src/ai.js
+  var PROVIDERS = {
+    gemini: { label: "Gemini Flash", model: "gemini-3.5-flash-lite", keyHelp: "free key from Google AI Studio" },
+    claude: { label: "Claude Haiku", model: "claude-haiku-5-5", keyHelp: "key from console.anthropic.com (paid credits)" }
+  };
+  var SYSTEM = `You extract a job-seeker profile from resume text.
+Reply with ONE JSON object and nothing else, exactly in this shape:
+{"roles": string[], "skills": string[], "years": number, "location": string}
+- roles: 1 to 8 job titles the person should be searching for
+- skills: up to 40 technical or professional skills found in the resume
+- years: total years of professional experience as a number (0 if unknown)
+- location: current city (empty string if unknown)
+Use only information present in the resume. No markdown, no commentary.`;
+  var FIELDS = ["roles", "skills", "years", "location"];
+  function validateProfile(v) {
+    const errs = [];
+    if (!v || typeof v !== "object" || Array.isArray(v)) return ["reply must be a JSON object"];
+    const strArr = (key, min, max) => {
+      if (!Array.isArray(v[key])) return errs.push(`"${key}" must be an array of strings`);
+      if (v[key].some((x) => typeof x !== "string" || !x.trim())) errs.push(`"${key}" must contain only non-empty strings`);
+      if (v[key].length < min) errs.push(`"${key}" must have at least ${min} item${min === 1 ? "" : "s"}`);
+      if (v[key].length > max) errs.push(`"${key}" must have at most ${max} items`);
+    };
+    strArr("roles", 1, 8);
+    strArr("skills", 0, 40);
+    if (typeof v.years !== "number" || !Number.isFinite(v.years)) errs.push('"years" must be a number');
+    else if (v.years < 0 || v.years > 60) errs.push('"years" must be between 0 and 60');
+    if (typeof v.location !== "string") errs.push('"location" must be a string');
+    const extra = Object.keys(v).filter((k) => !FIELDS.includes(k));
+    if (extra.length) errs.push(`unexpected field(s): ${extra.join(", ")}`);
+    return errs;
+  }
+  var normalizeProfile = (v) => ({
+    roles: [...new Set(v.roles.map((s) => s.trim()))],
+    skills: [...new Set(v.skills.map((s) => s.trim()))],
+    experience: v.years,
+    location: v.location.trim()
+  });
+  async function* lines(res) {
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (; ; ) {
+      const { value, done } = await reader.read();
+      if (value) buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        yield buf.slice(0, i).replace(/\r$/, "");
+        buf = buf.slice(i + 1);
+      }
+      if (done) break;
+    }
+    if (buf.trim()) yield buf;
+  }
+  async function* sse(res) {
+    for await (const line of lines(res)) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        yield JSON.parse(payload);
+      } catch {
+      }
+    }
+  }
+  async function httpError(res, who) {
+    let detail = "";
+    try {
+      detail = (await res.text()).slice(0, 300);
+    } catch {
+    }
+    const keyHint = [400, 401, 403].includes(res.status) ? " Check your API key." : "";
+    const credit = who === "Claude" && /credit/i.test(detail) ? " Your Anthropic account may be out of credit." : "";
+    return new Error(`${who} returned HTTP ${res.status}.${keyHint}${credit} ${detail}`.trim());
+  }
+  async function streamGemini({ model, key, messages, onToken, signal }) {
+    if (!key) throw new Error("Add your Gemini API key first.");
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            required: FIELDS,
+            properties: { roles: { type: "ARRAY", items: { type: "STRING" } }, skills: { type: "ARRAY", items: { type: "STRING" } }, years: { type: "NUMBER" }, location: { type: "STRING" } }
+          }
+        }
+      })
+    });
+    if (!res.ok) throw await httpError(res, "Gemini");
+    let text = "", usage = null;
+    for await (const evt of sse(res)) {
+      const piece = (evt.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+      if (piece) {
+        text += piece;
+        onToken?.(piece, text);
+      }
+      if (evt.usageMetadata) usage = { input: evt.usageMetadata.promptTokenCount || 0, output: evt.usageMetadata.candidatesTokenCount || 0 };
+    }
+    return { text, usage };
+  }
+  async function streamClaude({ model, key, messages, onToken, signal }) {
+    if (!key) throw new Error("Add your Anthropic API key first.");
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+        // required for calls made from a browser page
+      },
+      body: JSON.stringify({ model, max_tokens: 1024, temperature: 0, stream: true, system: SYSTEM, messages })
+    });
+    if (!res.ok) throw await httpError(res, "Claude");
+    let text = "";
+    const usage = { input: 0, output: 0 };
+    for await (const evt of sse(res)) {
+      if (evt.type === "message_start") usage.input = evt.message?.usage?.input_tokens || 0;
+      if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
+        text += evt.delta.text;
+        onToken?.(evt.delta.text, text);
+      }
+      if (evt.type === "message_delta" && evt.usage?.output_tokens != null) usage.output = evt.usage.output_tokens;
+      if (evt.type === "error") throw new Error(`Claude: ${evt.error?.message || "stream error"}`);
+    }
+    return { text, usage };
+  }
+  var TRANSPORTS = { gemini: streamGemini, claude: streamClaude };
+  function parseJsonLoose(text) {
+    const t = String(text).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    try {
+      return JSON.parse(t);
+    } catch {
+    }
+    const a = t.indexOf("{"), b = t.lastIndexOf("}");
+    if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+    throw new Error("reply was not JSON");
+  }
+  var log = (...a) => console.log("%c[AI]", "color:#6d5ef0;font-weight:bold", ...a);
+  async function extractProfile(resumeText2, cfg, hooks = {}) {
+    const transport = TRANSPORTS[cfg.provider];
+    if (!transport) throw new Error(`Unknown provider "${cfg.provider}"`);
+    const started = performance.now();
+    log(`start \u2192 ${cfg.provider} / ${cfg.model}`);
+    const messages = [{ role: "user", content: `Resume text:
+"""
+${String(resumeText2).slice(0, 12e3)}
+"""` }];
+    const usage = { input: 0, output: 0 };
+    let raw = "", errors = [];
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      hooks.onAttempt?.(attempt, errors);
+      log(`attempt ${attempt}/2 \u2014 sending request (streaming)`);
+      const out = await transport({ ...cfg, messages, onToken: hooks.onToken, signal: hooks.signal });
+      raw = out.text;
+      if (out.usage) {
+        usage.input += out.usage.input;
+        usage.output += out.usage.output;
+      }
+      let parsed = null;
+      try {
+        parsed = parseJsonLoose(raw);
+        errors = validateProfile(parsed);
+      } catch (e) {
+        errors = [e.message];
+      }
+      log(`attempt ${attempt} raw reply:`, raw);
+      log(`attempt ${attempt} validation:`, errors.length ? `INVALID \u2192 ${errors.join("; ")}` : "VALID \u2713", parsed || "");
+      if (!errors.length) {
+        log(`done \u2713 valid on attempt ${attempt} in ${Math.round(performance.now() - started)} ms \xB7 tokens in/out ${usage.input}/${usage.output}`, normalizeProfile(parsed));
+        return { ok: true, profile: normalizeProfile(parsed), attempts: attempt, validFirstTry: attempt === 1, errors: [], raw, usage, latencyMs: Math.round(performance.now() - started) };
+      }
+      if (attempt === 1) {
+        messages.push({ role: "assistant", content: raw });
+        messages.push({ role: "user", content: `Your reply was invalid: ${errors.join("; ")}. Return corrected JSON only.` });
+        log("retrying once, sending the validation error back to the model:", messages.at(-1).content);
+      }
+    }
+    log("gave up after one retry \u2014 still invalid:", errors);
+    return { ok: false, profile: null, attempts: 2, validFirstTry: false, errors, raw, usage, latencyMs: Math.round(performance.now() - started) };
+  }
+
   // src.js
   var TIME_OPTIONS = [[1, "1 hour"], [6, "6 hours"], [12, "12 hours"], [24, "24 hours"], [72, "3 days"], [168, "7 days"], [720, "30 days"]];
   var ICON_BOOKMARK = (filled) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`;
@@ -45556,6 +45759,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   var liveStatus = {};
   var savedFilter = "All";
   var draftSource = "";
+  var resumeText = "";
   function chipsInput(root, id, placeholder) {
     let values = [];
     const input = document.createElement("input");
@@ -45655,6 +45859,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     $("reupload").hidden = false;
     if (confirmed) {
       $("step-upload").hidden = true;
+      $("step-extract").hidden = true;
       $("step-confirm").hidden = false;
       $("confirm-title").textContent = "Your profile";
       $("confirm-sub").textContent = "Edit anything and save. Your next job search uses these details.";
@@ -45676,24 +45881,106 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     try {
       const text = await extractText(file);
       if (!text.trim()) throw new Error("No readable text found. Scanned PDFs need OCR \u2014 enter your details manually instead.");
-      const found = parseResume(text);
+      resumeText = text;
       draftSource = file.name;
-      if (!state.profile) setStep(2);
       $("step-upload").hidden = true;
-      $("step-confirm").hidden = false;
-      $("confirm-title").textContent = "Confirm your details";
-      $("confirm-sub").textContent = "Check what we found. Add, remove or edit anything \u2014 job search uses exactly this.";
-      $("confirm-btn").textContent = state.profile ? "Save changes" : "Looks right \u2014 find jobs";
-      fillForm({ ...found, location: found.location || state.profile?.location || "" });
-      const banner = $("parse-banner");
-      banner.hidden = false;
-      banner.innerHTML = `<b>Read ${esc(file.name)}.</b> Found ${found.roles.length} role${found.roles.length === 1 ? "" : "s"}, ${found.skills.length} skill${found.skills.length === 1 ? "" : "s"}${found.experience != null ? ` and about ${found.experience} years of experience` : ""}. Extraction is keyword-based \u2014 please review everything below.`;
+      $("step-extract").hidden = false;
+      $("extract-file").textContent = file.name;
+      resetAiPanel();
+      setStep(1);
       status.textContent = "";
     } catch (e) {
       status.className = "helper center error";
       status.textContent = `Could not read resume: ${e.message}`;
     }
   }
+  function showConfirm(found, bannerHtml) {
+    if (!state.profile) setStep(2);
+    $("step-extract").hidden = true;
+    $("step-confirm").hidden = false;
+    $("confirm-title").textContent = "Confirm your details";
+    $("confirm-sub").textContent = "Check what we found. Add, remove or edit anything \u2014 job search uses exactly this.";
+    $("confirm-btn").textContent = state.profile ? "Save changes" : "Looks right \u2014 find jobs";
+    fillForm({ ...found, location: found.location || state.profile?.location || "" });
+    const banner = $("parse-banner");
+    banner.hidden = false;
+    banner.innerHTML = bannerHtml;
+  }
+  var plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  $("ex-normal").addEventListener("click", () => {
+    const found = parseResume(resumeText);
+    showConfirm(found, `<b>Read ${esc(draftSource)} (normal extraction).</b> Found ${plural(found.roles.length, "role")}, ${plural(found.skills.length, "skill")}${found.experience != null ? ` and about ${found.experience} years of experience` : ""}. This is keyword-based \u2014 please review everything below.`);
+  });
+  function paintAi() {
+    const a = state.settings.ai, p = a.provider;
+    $("ai-provider").value = p;
+    $("ai-key").value = a[p].key || "";
+    $("ai-model").value = a[p].model || PROVIDERS[p].model;
+    $("ai-key-help").textContent = `\xB7 ${PROVIDERS[p].keyHelp}`;
+  }
+  function resetAiPanel() {
+    paintAi();
+    $("ai-status").textContent = "";
+    $("ai-stream").hidden = true;
+    $("ai-stream").textContent = "";
+  }
+  $("ai-provider").addEventListener("change", async (e) => {
+    state.settings.ai.provider = e.target.value;
+    paintAi();
+    await persist("settings");
+  });
+  $("ai-model").addEventListener("change", async (e) => {
+    const a = state.settings.ai;
+    a[a.provider].model = e.target.value.trim() || PROVIDERS[a.provider].model;
+    await persist("settings");
+  });
+  $("ai-key").addEventListener("change", async (e) => {
+    const a = state.settings.ai;
+    a[a.provider].key = e.target.value.trim();
+    await persist("settings");
+  });
+  $("ex-ai").addEventListener("click", async () => {
+    const status = $("ai-status"), pre = $("ai-stream"), btn = $("ex-ai"), a = state.settings.ai;
+    a[a.provider].key = $("ai-key").value.trim();
+    a[a.provider].model = $("ai-model").value.trim() || PROVIDERS[a.provider].model;
+    const cfg = { provider: a.provider, model: a[a.provider].model || PROVIDERS[a.provider].model, key: a[a.provider].key };
+    btn.disabled = true;
+    pre.hidden = false;
+    pre.textContent = "";
+    status.className = "helper";
+    status.textContent = `Reading your resume with ${PROVIDERS[cfg.provider].label}\u2026`;
+    try {
+      await persist("settings");
+      const r = await extractProfile(resumeText, cfg, {
+        onToken: (_, full) => {
+          pre.textContent = full;
+          pre.scrollTop = pre.scrollHeight;
+        },
+        onAttempt: (n, errors) => {
+          if (n === 2) {
+            pre.textContent = "";
+            status.textContent = `The reply didn\u2019t match the format (${errors.join("; ")}). Retrying once\u2026`;
+          }
+        }
+      });
+      if (!r.ok) {
+        status.className = "helper error";
+        status.textContent = `The AI reply was still invalid after one retry (${r.errors.join("; ")}). Try again, or use \u201CExtract (normal)\u201D.`;
+        return;
+      }
+      showConfirm(r.profile, `<b>Filled in by AI \u2014 ${esc(PROVIDERS[cfg.provider].label)}</b> in ${(r.latencyMs / 1e3).toFixed(1)} s${r.attempts === 2 ? " (fixed on retry)" : ""}. Found ${plural(r.profile.roles.length, "role")} and ${plural(r.profile.skills.length, "skill")}. AI can make mistakes \u2014 please review everything below.`);
+    } catch (e) {
+      status.className = "helper error";
+      status.textContent = /failed to fetch/i.test(e.message) ? "Could not reach the AI service. Check your internet connection." : e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $("ex-back").addEventListener("click", () => {
+    $("step-extract").hidden = true;
+    $("step-upload").hidden = false;
+    $("resume-status").textContent = "";
+  });
   $("resume").addEventListener("change", async (e) => {
     await handleFile(e.target.files[0]);
     e.target.value = "";
@@ -45720,6 +46007,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   });
   $("reupload").addEventListener("click", () => {
     $("step-upload").hidden = false;
+    $("step-extract").hidden = true;
     $("step-confirm").hidden = true;
     $("stepper").hidden = Boolean(state.profile);
     $("settings-cards").hidden = true;

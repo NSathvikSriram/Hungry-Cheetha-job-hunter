@@ -10,7 +10,7 @@ A Chrome extension that reads your resume, lets you confirm your roles and skill
 
 ## The flow
 
-1. **Upload resume** (PDF, DOCX or TXT, dropped or browsed). It is parsed on your device into target roles, skills, years of experience and city.
+1. **Upload resume** (PDF, DOCX or TXT, dropped or browsed), then choose how to read it: **Extract (normal)** — keyword matching on your device, or **Extract with AI** — an AI model returns roles, skills, years and city (see below).
 2. **Confirm** — edit the role and skill chips, experience and location. Nothing is searched until you confirm.
 3. **Jobs** — choose how recent (1h, 6h, 12h, **24h**, 3d, 7d, 30d), pick platforms, press **Get latest jobs**. Results are merged, de-duplicated (the same job on two sites becomes one card tagged with both) and ranked by match to your profile. Filter by search, location and minimum match.
 4. **Save** jobs with the bookmark. **Apply** opens the original posting in a new tab; you can then mark it applied.
@@ -30,13 +30,26 @@ A Chrome extension that reads your resume, lets you confirm your roles and skill
 
 These job sites have no official public job-search API, so the first four are read the way a browser would, and **any of them can stop working or return nothing when the site changes, throttles or blocks the request**. Each platform reports its own status on the chips above the list, so one failing never breaks the rest. When a platform fails, a banner offers a link to run the same search on that site directly. Check each site's terms before relying on automated access. Career pages and the remote boards use their documented public APIs and are the most dependable.
 
+## Extract with AI (Gemini Flash / Claude Haiku)
+
+1. Upload a resume, choose a model, paste your API key (Gemini: free key from Google AI Studio; Claude: key from console.anthropic.com), press **Extract with AI**.
+2. The reply **streams** into a panel while it arrives.
+3. The model must return JSON `{"roles": string[], "skills": string[], "years": number, "location": string}` (Gemini: JSON mode with a response schema; Claude: instructed JSON). **Every reply is validated** (`src/ai.js`, `validateProfile`). If it fails, the model is asked **once more**, with the validation errors included in the message. If it still fails you see the errors and can use **Extract (normal)**.
+4. The boxes on the confirm step fill in; you review and edit them before any job search.
+
+### Model comparison
+
+Open **Compare models** (link on the extraction step, or `eval.html`). It runs a baseline task set (`src/evalset.js`: 8 sample resumes with known roles, skills and years) on two models and reports task success, valid-JSON rate (first try and after retry), average latency, tokens and cost. A sample counts as a success when the right role is found, years are within 1, and at least 75% of the expected skills are present. Copy the generated table into `RESULTS.md`. Prices on that page are editable estimates — check the providers' pricing pages.
+
+Offline checks of the streaming, validation and retry logic (no keys needed): `npm test`.
+
 ## Privacy
 
-The resume is processed locally and never uploaded or stored. Profile, saved jobs and the last fetch are kept in Chrome extension storage on this device (not encrypted). **Profile → Delete all saved data** clears everything. Requests go only to the job sites listed above. Naukri, Indeed and Foundit searches open as background tabs in your browser and close automatically.
+With **Extract (normal)** the resume is processed locally and never uploaded or stored. With **Extract with AI**, the resume text is sent to the provider you chose (Google Gemini or Anthropic) using your own API key, only when you press the button; it is not stored by the extension. API keys are kept in Chrome extension storage on this device (not encrypted). Profile, saved jobs and the last fetch are kept in Chrome extension storage on this device (not encrypted). **Profile → Delete all saved data** clears everything. Requests go only to the job sites listed above and, if you use AI, the chosen provider (generativelanguage.googleapis.com or api.anthropic.com). Naukri, Indeed and Foundit searches open as background tabs in your browser and close automatically.
 
 ## Source and rebuild
 
-Entry point `src.js`, modules in `src/` (`resume.js` parsing, `providers.js` job sources, `match.js` scoring and de-duplication, `analytics.js`, `store.js`, `util.js`). With Node.js installed run `npm install` then `npm run build`; this writes `app.js` and copies the PDF worker. If your default npm registry is unreachable, use `npm install --registry https://registry.npmjs.org/`. Third-party notices are in `licenses/`.
+Entry point `src.js`, modules in `src/` (`resume.js` parsing, `providers.js` job sources, `match.js` scoring and de-duplication, `analytics.js`, `store.js`, `util.js`, `ai.js` LLM calls with streaming, validation and retry, `evalset.js` baseline task set). `eval.js` powers the comparison page. With Node.js installed run `npm install` then `npm run build`; this writes `app.js` and `eval-app.js` and copies the PDF worker. If your default npm registry is unreachable, use `npm install --registry https://registry.npmjs.org/`. Third-party notices are in `licenses/`.
 
 ## Limitations
 

@@ -47,6 +47,31 @@
         <p class="center"><button id="manual" class="link">I’d rather enter my details manually</button></p>
       </div>
 
+      <div id="step-extract" hidden>
+        <div class="page-head"><div><h1>How should we read your resume?</h1><p class="muted">File: <b id="extract-file"></b>. Pick one — you can review and edit the result before any search.</p></div></div>
+        <div class="extract-grid">
+          <div class="card ex-card">
+            <h3>Extract (normal)</h3>
+            <p class="muted">Keyword matching on this device. Instant, free and works offline. Nothing leaves your computer.</p>
+            <button type="button" id="ex-normal" class="btn lg">Extract (normal)</button>
+          </div>
+          <div class="card ex-card">
+            <h3>Extract with AI</h3>
+            <p class="muted">An AI model reads the whole resume and returns your roles, skills, years and city. You watch the reply stream in.</p>
+            <div class="row2">
+              <div class="field"><label for="ai-provider">Model</label><select id="ai-provider"><option value="gemini">Gemini Flash</option><option value="claude">Claude Haiku</option></select></div>
+              <div class="field"><label for="ai-key">API key <small id="ai-key-help"></small></label><input id="ai-key" type="password" autocomplete="off" placeholder="Paste your key"></div>
+            </div>
+            <div class="field"><label for="ai-model">Model id <small>change it if the provider retires this one</small></label><input id="ai-model" autocomplete="off"></div>
+            <p class="muted small">Privacy: pressing the button sends your resume text to the chosen provider with your own key. Your key is stored only in this browser.</p>
+            <button type="button" id="ex-ai" class="btn primary lg">Extract with AI</button>
+            <p id="ai-status" class="helper" role="status"></p>
+            <pre id="ai-stream" class="ai-stream" hidden></pre>
+          </div>
+        </div>
+        <p class="center"><button type="button" id="ex-back" class="link">Choose a different file</button> · <a class="link" href="eval.html" target="_blank" rel="noopener">Compare models (Gemini vs Claude)</a></p>
+      </div>
+
       <div id="step-confirm" hidden>
         <div class="page-head"><div><h1 id="confirm-title">Confirm your details</h1><p id="confirm-sub" class="muted">Check what we found. Add, remove or edit anything — job search uses exactly this.</p></div></div>
         <div id="parse-banner" class="banner" hidden></div>

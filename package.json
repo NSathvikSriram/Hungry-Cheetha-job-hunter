@@ -1,11 +1,16 @@
-﻿{
+{
   "name": "hungry-cheetha-job-hunter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "scripts": {
-    "build": "esbuild src.js --bundle --platform=browser --target=chrome120 --outfile=app.js && node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','pdf.worker.min.mjs')\""
+    "build": "esbuild src.js --bundle --platform=browser --target=chrome120 --outfile=app.js && esbuild eval.js --bundle --platform=browser --target=chrome120 --outfile=eval-app.js && node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','pdf.worker.min.mjs')\"",
+    "test": "node test/ai.test.mjs"
   },
-  "dependencies": {"mammoth": "1.13.1", "pdfjs-dist": "6.5.438"},
-  "devDependencies": {"esbuild": "0.28.2"}
+  "dependencies": {
+    "mammoth": "1.13.1",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
 }
-

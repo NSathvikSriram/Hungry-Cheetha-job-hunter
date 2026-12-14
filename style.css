@@ -176,3 +176,10 @@ body.popup { width: 280px; padding: 18px; background: var(--panel); }
   .job { grid-template-columns: 44px 1fr; } .job-side { grid-column: 1 / -1; flex-direction: row; align-items: center; }
   .row2 { grid-template-columns: 1fr; } .page-head { flex-direction: column; }
 }
+
+/* Two ways to read the resume */
+.extract-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; align-items: start; margin-bottom: 14px; }
+.ex-card { display: flex; flex-direction: column; gap: 12px; } .ex-card h3 { margin: 0; }
+.ex-card .field { margin: 0; }
+.ai-stream { margin: 0; padding: 12px; border-radius: 10px; background: var(--panel2); font: 12.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+@media (max-width: 820px) { .extract-grid { grid-template-columns: 1fr; } }

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model comparison - Hungry cheetha</title>
+<link rel="icon" type="image/png" href="icons/icon32.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 34px 38px 60px; }
+  .cfg { display: grid; grid-template-columns: 110px 1fr 1fr 1.4fr; gap: 12px; align-items: end; margin-bottom: 12px; }
+  .cfg label { font-weight: 600; font-size: 13px; display: block; margin-bottom: 5px; }
+  table.res { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.res th, table.res td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.res th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  pre.md { background: var(--panel2); padding: 14px; border-radius: 10px; overflow: auto; font-size: 13px; }
+  .ok { color: #1a9a5b; font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
+  .gap { margin-bottom: 18px; }
+  @media (max-width: 800px) { .cfg { grid-template-columns: 1fr; } .wrap { padding: 20px 16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head"><div><h1>Model comparison</h1>
+    <p class="muted">Runs the baseline task set (8 sample resumes → roles, skills, years and city as schema-valid JSON) on two models, then records success, valid-JSON rate, latency and cost.</p></div>
+    <a class="btn" href="index.html">← Back to the dashboard</a></div>
+
+  <div class="card form gap">
+    <div class="cfg"><b>Model A</b>
+      <div><label for="a-provider">Provider</label><select id="a-provider"><option value="gemini">Gemini Flash</option><option value="claude">Claude Haiku</option></select></div>
+      <div><label for="a-model">Model id</label><input id="a-model"></div>
+      <div><label for="a-key">API key</label><input id="a-key" type="password" autocomplete="off" placeholder="Paste key"></div></div>
+    <div class="cfg"><b>Model B</b>
+      <div><label for="b-provider">Provider</label><select id="b-provider"><option value="gemini">Gemini Flash</option><option value="claude">Claude Haiku</option></select></div>
+      <div><label for="b-model">Model id</label><input id="b-model"></div>
+      <div><label for="b-key">API key</label><input id="b-key" type="password" autocomplete="off" placeholder="Paste key"></div></div>
+    <div class="cfg"><b>Price / 1M tokens</b>
+      <div><label for="a-pin">A input (USD)</label><input id="a-pin" type="number" step="0.01"></div>
+      <div><label for="a-pout">A output (USD)</label><input id="a-pout" type="number" step="0.01"></div><div></div></div>
+    <div class="cfg"><b></b>
+      <div><label for="b-pin">B input (USD)</label><input id="b-pin" type="number" step="0.01"></div>
+      <div><label for="b-pout">B output (USD)</label><input id="b-pout" type="number" step="0.01"></div><div></div></div>
+    <p class="muted small">Cost = tokens used × these prices. The defaults are estimates — check each provider’s pricing page and edit them. A free-tier Gemini key actually costs $0; the table shows the paid-plan equivalent.</p>
+    <div class="form-actions"><button id="run" class="btn primary lg">Run baseline on both models</button><span id="progress" class="helper" role="status"></span></div>
+  </div>
+
+  <div id="out" hidden>
+    <div class="card gap"><h3>Results</h3><div style="overflow:auto"><table class="res" id="summary"></table></div></div>
+    <div class="card gap"><h3>Markdown for RESULTS.md</h3><pre id="md" class="md"></pre><button id="copy" class="btn">Copy markdown</button></div>
+    <div class="card"><h3>Per-sample detail</h3><div style="overflow:auto"><table class="res" id="detail"></table></div></div>
+  </div>
+</div>
+<script src="eval-app.js"></script>
+</body>
+</html>

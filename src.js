@@ -7,6 +7,7 @@ import { PLATFORMS, platformById, fetchAll, searchUrl } from './src/providers.js
 import { buildJobs } from './src/match.js';
 import { state, STATUSES, load, persist, wipe } from './src/store.js';
 import { renderAnalytics } from './src/analytics.js';
+import { extractProfile, PROVIDERS } from './src/ai.js';
 
 const TIME_OPTIONS = [[1, '1 hour'], [6, '6 hours'], [12, '12 hours'], [24, '24 hours'], [72, '3 days'], [168, '7 days'], [720, '30 days']];
 const ICON_BOOKMARK = filled => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`;
@@ -17,6 +18,7 @@ let fetching = false;
 let liveStatus = {};
 let savedFilter = 'All';
 let draftSource = '';
+let resumeText = '';   // text of the resume being reviewed — kept in memory only, never stored
 
 // ------------------------------------------------------------------ chips input
 function chipsInput(root, id, placeholder) {
@@ -100,7 +102,7 @@ function showProfile() {
   $('settings-cards').hidden = !confirmed;
   $('reupload').hidden = false;
   if (confirmed) {
-    $('step-upload').hidden = true;
+    $('step-upload').hidden = true; $('step-extract').hidden = true;
     $('step-confirm').hidden = false;
     $('confirm-title').textContent = 'Your profile';
     $('confirm-sub').textContent = 'Edit anything and save. Your next job search uses these details.';
@@ -123,24 +125,79 @@ async function handleFile(file) {
   try {
     const text = await extractText(file);
     if (!text.trim()) throw new Error('No readable text found. Scanned PDFs need OCR — enter your details manually instead.');
-    const found = parseResume(text);
+    resumeText = text;
     draftSource = file.name;
-    if (!state.profile) setStep(2);
     $('step-upload').hidden = true;
-    $('step-confirm').hidden = false;
-    $('confirm-title').textContent = 'Confirm your details';
-    $('confirm-sub').textContent = 'Check what we found. Add, remove or edit anything — job search uses exactly this.';
-    $('confirm-btn').textContent = state.profile ? 'Save changes' : 'Looks right — find jobs';
-    fillForm({ ...found, location: found.location || state.profile?.location || '' });
-    const banner = $('parse-banner');
-    banner.hidden = false;
-    banner.innerHTML = `<b>Read ${esc(file.name)}.</b> Found ${found.roles.length} role${found.roles.length === 1 ? '' : 's'}, ${found.skills.length} skill${found.skills.length === 1 ? '' : 's'}${found.experience != null ? ` and about ${found.experience} years of experience` : ''}. Extraction is keyword-based — please review everything below.`;
+    $('step-extract').hidden = false;
+    $('extract-file').textContent = file.name;
+    resetAiPanel();
+    setStep(1);
     status.textContent = '';
   } catch (e) {
     status.className = 'helper center error';
     status.textContent = `Could not read resume: ${e.message}`;
   }
 }
+
+// Both buttons end here: show the confirm step with the extracted details.
+function showConfirm(found, bannerHtml) {
+  if (!state.profile) setStep(2);
+  $('step-extract').hidden = true;
+  $('step-confirm').hidden = false;
+  $('confirm-title').textContent = 'Confirm your details';
+  $('confirm-sub').textContent = 'Check what we found. Add, remove or edit anything — job search uses exactly this.';
+  $('confirm-btn').textContent = state.profile ? 'Save changes' : 'Looks right — find jobs';
+  fillForm({ ...found, location: found.location || state.profile?.location || '' });
+  const banner = $('parse-banner');
+  banner.hidden = false;
+  banner.innerHTML = bannerHtml;
+}
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// Button 1 — normal (keyword) extraction, on this device.
+$('ex-normal').addEventListener('click', () => {
+  const found = parseResume(resumeText);
+  showConfirm(found, `<b>Read ${esc(draftSource)} (normal extraction).</b> Found ${plural(found.roles.length, 'role')}, ${plural(found.skills.length, 'skill')}${found.experience != null ? ` and about ${found.experience} years of experience` : ''}. This is keyword-based — please review everything below.`);
+});
+
+// Button 2 — AI extraction (streaming, schema-validated, one retry).
+function paintAi() {
+  const a = state.settings.ai, p = a.provider;
+  $('ai-provider').value = p;
+  $('ai-key').value = a[p].key || '';
+  $('ai-model').value = a[p].model || PROVIDERS[p].model;
+  $('ai-key-help').textContent = `· ${PROVIDERS[p].keyHelp}`;
+}
+function resetAiPanel() { paintAi(); $('ai-status').textContent = ''; $('ai-stream').hidden = true; $('ai-stream').textContent = ''; }
+$('ai-provider').addEventListener('change', async e => { state.settings.ai.provider = e.target.value; paintAi(); await persist('settings'); });
+$('ai-model').addEventListener('change', async e => { const a = state.settings.ai; a[a.provider].model = e.target.value.trim() || PROVIDERS[a.provider].model; await persist('settings'); });
+$('ai-key').addEventListener('change', async e => { const a = state.settings.ai; a[a.provider].key = e.target.value.trim(); await persist('settings'); });
+
+$('ex-ai').addEventListener('click', async () => {
+  const status = $('ai-status'), pre = $('ai-stream'), btn = $('ex-ai'), a = state.settings.ai;
+  a[a.provider].key = $('ai-key').value.trim();
+  a[a.provider].model = $('ai-model').value.trim() || PROVIDERS[a.provider].model;
+  const cfg = { provider: a.provider, model: a[a.provider].model || PROVIDERS[a.provider].model, key: a[a.provider].key };
+  btn.disabled = true; pre.hidden = false; pre.textContent = '';
+  status.className = 'helper'; status.textContent = `Reading your resume with ${PROVIDERS[cfg.provider].label}…`;
+  try {
+    await persist('settings');
+    const r = await extractProfile(resumeText, cfg, {
+      onToken: (_, full) => { pre.textContent = full; pre.scrollTop = pre.scrollHeight; },
+      onAttempt: (n, errors) => { if (n === 2) { pre.textContent = ''; status.textContent = `The reply didn’t match the format (${errors.join('; ')}). Retrying once…`; } }
+    });
+    if (!r.ok) {
+      status.className = 'helper error';
+      status.textContent = `The AI reply was still invalid after one retry (${r.errors.join('; ')}). Try again, or use “Extract (normal)”.`;
+      return;
+    }
+    showConfirm(r.profile, `<b>Filled in by AI — ${esc(PROVIDERS[cfg.provider].label)}</b> in ${(r.latencyMs / 1000).toFixed(1)} s${r.attempts === 2 ? ' (fixed on retry)' : ''}. Found ${plural(r.profile.roles.length, 'role')} and ${plural(r.profile.skills.length, 'skill')}. AI can make mistakes — please review everything below.`);
+  } catch (e) {
+    status.className = 'helper error';
+    status.textContent = /failed to fetch/i.test(e.message) ? 'Could not reach the AI service. Check your internet connection.' : e.message;
+  } finally { btn.disabled = false; }
+});
+$('ex-back').addEventListener('click', () => { $('step-extract').hidden = true; $('step-upload').hidden = false; $('resume-status').textContent = ''; });
 
 $('resume').addEventListener('change', async e => { await handleFile(e.target.files[0]); e.target.value = ''; });
 const dz = $('dropzone');
@@ -153,7 +210,7 @@ $('manual').addEventListener('click', () => {
   $('confirm-btn').textContent = 'Looks right — find jobs';
 });
 $('reupload').addEventListener('click', () => {
-  $('step-upload').hidden = false; $('step-confirm').hidden = true; $('stepper').hidden = Boolean(state.profile);
+  $('step-upload').hidden = false; $('step-extract').hidden = true; $('step-confirm').hidden = true; $('stepper').hidden = Boolean(state.profile);
   $('settings-cards').hidden = true; $('resume-status').textContent = ''; setStep(1);
 });
 
