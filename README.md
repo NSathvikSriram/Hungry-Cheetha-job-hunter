@@ -43,13 +43,43 @@ Open **Compare models** (link on the extraction step, or `eval.html`). It runs a
 
 Offline checks of the streaming, validation and retry logic (no keys needed): `npm test`.
 
+## Job agent (Session 3 assignment)
+
+The **Agent** page turns the extension into an agentic plugin. You type a goal in plain English; the AI decides which tools to call, the extension runs them, and every step is shown on screen. The AI cannot see live job postings, so it has to use tools instead of making jobs up.
+
+**The loop** (`src/agent.js`): call the LLM → it asks for a tool → we run it → we send the result back → call the LLM again with the **whole history** (your request, every earlier reply, tool call and tool result) → repeat until it gives a final answer, capped at 6 rounds. Uses native tool-calling for Gemini (function declarations) and Claude Haiku (tools). Unknown tools, bad arguments and failing tools never crash the loop: they become an error message the model can read and fix.
+
+**Tools** (`src/tools.js`), each with one job, a described schema and a teaching error message:
+
+| Tool | What it does | Changes data? |
+|---|---|---|
+| `get_profile` | your confirmed roles, skills, years, city | no |
+| `search_jobs(role, location?, hours?)` | live jobs from the platforms you enabled, as short summaries with ids J1, J2… | no |
+| `rank_jobs(job_ids?, top_n?)` | match % against your skills, best first | no |
+| `save_job(job_id)` | saves one job to Saved (only when you ask) | yes |
+| `list_saved_jobs` | the jobs already in your Saved section, with status | no |
+| `remove_saved_job(job_ids)` | removes jobs from Saved (only when you ask) | yes |
+| `calculate(expression)` | exact arithmetic (no `eval`), e.g. `avg(90,70)` | no |
+
+**Logs:** every run is stored; **Download log** writes `agent-logs.md` (the conversation, tool calls and results) for the repository. The browser console also prints `[Agent]` lines for each LLM call and tool result.
+
+**Example runs** — replace the "tools used" column with what your own runs actually used (see `agent-logs.md`):
+
+| Example request | Tools the agent used |
+|---|---|
+| Find the latest jobs for my profile from the last 24 hours, rank them, and tell me the top 3. | _fill in from your log_ |
+| Search my first role in my city for the last 3 days, then calculate the average match of the top 3. | _fill in from your log_ |
+| Find jobs from the last week for my first two roles and save the single best match. | _fill in from your log_ |
+
+Offline checks of the tools, the loop and the error messages: `npm test`.
+
 ## Privacy
 
 With **Extract (normal)** the resume is processed locally and never uploaded or stored. With **Extract with AI**, the resume text is sent to the provider you chose (Google Gemini or Anthropic) using your own API key, only when you press the button; it is not stored by the extension. API keys are kept in Chrome extension storage on this device (not encrypted). Profile, saved jobs and the last fetch are kept in Chrome extension storage on this device (not encrypted). **Profile → Delete all saved data** clears everything. Requests go only to the job sites listed above and, if you use AI, the chosen provider (generativelanguage.googleapis.com or api.anthropic.com). Naukri, Indeed and Foundit searches open as background tabs in your browser and close automatically.
 
 ## Source and rebuild
 
-Entry point `src.js`, modules in `src/` (`resume.js` parsing, `providers.js` job sources, `match.js` scoring and de-duplication, `analytics.js`, `store.js`, `util.js`, `ai.js` LLM calls with streaming, validation and retry, `evalset.js` baseline task set). `eval.js` powers the comparison page. With Node.js installed run `npm install` then `npm run build`; this writes `app.js` and `eval-app.js` and copies the PDF worker. If your default npm registry is unreachable, use `npm install --registry https://registry.npmjs.org/`. Third-party notices are in `licenses/`.
+Entry point `src.js`, modules in `src/` (`resume.js` parsing, `providers.js` job sources, `match.js` scoring and de-duplication, `analytics.js`, `store.js`, `util.js`, `agent.js` agent loop, `tools.js` agent tools, `agentui.js` agent page, `ai.js` LLM calls with streaming, validation and retry, `evalset.js` baseline task set). `eval.js` powers the comparison page. With Node.js installed run `npm install` then `npm run build`; this writes `app.js` and `eval-app.js` and copies the PDF worker. If your default npm registry is unreachable, use `npm install --registry https://registry.npmjs.org/`. Third-party notices are in `licenses/`.
 
 ## Limitations
 

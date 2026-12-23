@@ -30,6 +30,6 @@ export async function load() {
 export const persist = (...keys) => chrome.storage.local.set(Object.fromEntries((keys.length ? keys : KEYS).map(k => [k, state[k]])));
 
 export async function wipe() {
-  await chrome.storage.local.remove([...KEYS, 'tracked']);
+  await chrome.storage.local.remove([...KEYS, 'tracked', 'agentLog']);
   state.profile = null; state.saved = []; state.cache = null; state.seen = [];
 }

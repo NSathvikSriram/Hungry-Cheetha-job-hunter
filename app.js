@@ -18236,7 +18236,7 @@
     add({
       cmd,
       undo,
-      post,
+      post: post2,
       mustExec,
       type = NaN,
       overwriteIfSameType = false,
@@ -18251,7 +18251,7 @@
       const save = {
         cmd,
         undo,
-        post,
+        post: post2,
         type
       };
       if (this.#position === -1) {
@@ -18287,10 +18287,10 @@
       this.#locked = true;
       const {
         undo,
-        post
+        post: post2
       } = this.#commands[this.#position];
       undo();
-      post?.();
+      post2?.();
       this.#locked = false;
       this.#position -= 1;
     }
@@ -18300,10 +18300,10 @@
         this.#locked = true;
         const {
           cmd,
-          post
+          post: post2
         } = this.#commands[this.#position];
         cmd();
-        post?.();
+        post2?.();
         this.#locked = false;
       }
     }
@@ -18374,8 +18374,8 @@
         if (!part) {
           continue;
         }
-        const upper = part.toUpperCase();
-        const modifier = _KeyboardManager[upper];
+        const upper2 = part.toUpperCase();
+        const modifier = _KeyboardManager[upper2];
         if (modifier) {
           modifiers |= modifier;
           continue;
@@ -18384,7 +18384,7 @@
           warn(`KeyboardManager: multiple keys in shortcut "${value}"`);
           break;
         }
-        keyPart = upper === "SPACE" ? " " : part;
+        keyPart = upper2 === "SPACE" ? " " : part;
       }
       if (keyPart === null) {
         warn(`KeyboardManager: no key found in shortcut "${value}"`);
@@ -45452,7 +45452,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   }
   var persist = (...keys) => chrome.storage.local.set(Object.fromEntries((keys.length ? keys : KEYS).map((k) => [k, state[k]])));
   async function wipe() {
-    await chrome.storage.local.remove([...KEYS, "tracked"]);
+    await chrome.storage.local.remove([...KEYS, "tracked", "agentLog"]);
     state.profile = null;
     state.saved = [];
     state.cache = null;
@@ -45750,6 +45750,608 @@ ${String(resumeText2).slice(0, 12e3)}
     return { ok: false, profile: null, attempts: 2, validFirstTry: false, errors, raw, usage, latencyMs: Math.round(performance.now() - started) };
   }
 
+  // src/tools.js
+  function validateArgs(schema, args) {
+    const errs = [];
+    if (args === null || typeof args !== "object" || Array.isArray(args)) return ["arguments must be a JSON object"];
+    for (const key of schema.required || []) if (args[key] === void 0 || args[key] === null || args[key] === "") errs.push(`missing required argument "${key}"`);
+    for (const [key, val] of Object.entries(args)) {
+      const spec = schema.properties?.[key];
+      if (!spec) {
+        errs.push(`unknown argument "${key}" (allowed: ${Object.keys(schema.properties || {}).join(", ") || "none"})`);
+        continue;
+      }
+      const t = Array.isArray(val) ? "array" : typeof val;
+      if (spec.type === "number" && (t !== "number" || !Number.isFinite(val))) errs.push(`"${key}" must be a number, you sent ${JSON.stringify(val)}`);
+      else if (spec.type === "string" && t !== "string") errs.push(`"${key}" must be a string, you sent ${JSON.stringify(val)}`);
+      else if (spec.type === "array" && t !== "array") errs.push(`"${key}" must be an array, you sent ${JSON.stringify(val)}`);
+      else if (spec.type === "number") {
+        if (spec.minimum !== void 0 && val < spec.minimum) errs.push(`"${key}" must be at least ${spec.minimum}, you sent ${val}`);
+        if (spec.maximum !== void 0 && val > spec.maximum) errs.push(`"${key}" must be at most ${spec.maximum}, you sent ${val}`);
+      }
+    }
+    return errs;
+  }
+  function calculate(expression) {
+    const src = String(expression).replace(/\s+/g, "");
+    if (!src) throw new Error('expression is empty. Example: "(72+85+64)/3"');
+    if (!/^[0-9+\-*/%^().,a-z]+$/i.test(src)) throw new Error(`expression "${expression}" has characters I cannot use. Allowed: digits, + - * / % ^ ( ) and the functions avg, sum, min, max, round, sqrt, exp.`);
+    let i = 0;
+    const FN = {
+      avg: (a) => a.reduce((x, y) => x + y, 0) / a.length,
+      sum: (a) => a.reduce((x, y) => x + y, 0),
+      min: (a) => Math.min(...a),
+      max: (a) => Math.max(...a),
+      round: (a) => Math.round(a[0]),
+      sqrt: (a) => Math.sqrt(a[0]),
+      exp: (a) => Math.exp(a[0])
+    };
+    const peek = () => src[i];
+    function number() {
+      const m = /^\d+(\.\d+)?/.exec(src.slice(i));
+      if (!m) throw new Error(`expected a number at position ${i + 1} of "${expression}"`);
+      i += m[0].length;
+      return Number(m[0]);
+    }
+    function primary() {
+      if (peek() === "(") {
+        i++;
+        const v = sum();
+        if (peek() !== ")") throw new Error(`missing ")" in "${expression}"`);
+        i++;
+        return v;
+      }
+      if (peek() === "-") {
+        i++;
+        return -power();
+      }
+      if (peek() === "+") {
+        i++;
+        return power();
+      }
+      const name = /^[a-z]+/i.exec(src.slice(i));
+      if (name) {
+        const fn = FN[name[0].toLowerCase()];
+        if (!fn) throw new Error(`unknown function "${name[0]}". Available: ${Object.keys(FN).join(", ")}`);
+        i += name[0].length;
+        if (peek() !== "(") throw new Error(`function ${name[0]} needs parentheses, e.g. ${name[0]}(1,2,3)`);
+        i++;
+        const args = [];
+        if (peek() !== ")") {
+          args.push(sum());
+          while (peek() === ",") {
+            i++;
+            args.push(sum());
+          }
+        }
+        if (peek() !== ")") throw new Error(`missing ")" after ${name[0]}(`);
+        i++;
+        if (!args.length) throw new Error(`${name[0]}() needs at least one number`);
+        return fn(args);
+      }
+      return number();
+    }
+    function power() {
+      let b = primary();
+      if (src.startsWith("**", i) || peek() === "^") {
+        i += peek() === "^" ? 1 : 2;
+        b = b ** power();
+      }
+      return b;
+    }
+    function product() {
+      let v = power();
+      for (; ; ) {
+        const c = peek();
+        if (c === "*" && src[i + 1] !== "*") {
+          i++;
+          v *= power();
+        } else if (c === "/") {
+          i++;
+          const d = power();
+          if (d === 0) throw new Error("division by zero");
+          v /= d;
+        } else if (c === "%") {
+          i++;
+          v %= power();
+        } else return v;
+      }
+    }
+    function sum() {
+      let v = product();
+      for (; ; ) {
+        const c = peek();
+        if (c === "+") {
+          i++;
+          v += product();
+        } else if (c === "-") {
+          i++;
+          v -= product();
+        } else return v;
+      }
+    }
+    const out = sum();
+    if (i < src.length) throw new Error(`could not understand "${src.slice(i)}" in "${expression}"`);
+    if (!Number.isFinite(out)) throw new Error("result is not a finite number");
+    return Math.round(out * 1e6) / 1e6;
+  }
+  function createTools(env) {
+    const memory = { jobs: /* @__PURE__ */ new Map(), order: [], saved: /* @__PURE__ */ new Map() };
+    const hoursAgo = (j) => j.postedAt ? Math.max(0, Math.round((Date.now() - j.postedAt) / 36e5)) : null;
+    const need = (id) => {
+      const j = memory.jobs.get(String(id).toUpperCase());
+      if (!j) throw new Error(`Job id "${id}" not found. ${memory.order.length ? `Valid ids from your last search: ${memory.order.slice(0, 12).join(", ")}${memory.order.length > 12 ? ", \u2026" : ""}.` : "No search has run yet \u2014 call search_jobs first."}`);
+      return j;
+    };
+    const tools = [
+      {
+        name: "get_profile",
+        description: "Returns the user\u2019s confirmed profile: target roles, skills, years of experience and preferred city. Read-only. Call this first so you know what to search for.",
+        parameters: { type: "object", properties: {}, required: [] },
+        run: () => {
+          const p = env.getProfile();
+          if (!p) throw new Error("The user has not confirmed a profile yet. Ask them to upload a resume on the Profile page.");
+          return { roles: p.roles, skills: p.skills, years_experience: p.experience, city: p.location || "" };
+        }
+      },
+      {
+        name: "search_jobs",
+        description: "Fetches LIVE job postings for one role from the job sites the user enabled (LinkedIn, Foundit, career pages\u2026). Read-only. Returns short job summaries with ids like J1. Call once per role.",
+        parameters: {
+          type: "object",
+          properties: {
+            role: { type: "string", description: 'Job title to search, e.g. "Java Developer"' },
+            location: { type: "string", description: 'City or "Remote", e.g. "Hyderabad". Optional \u2014 defaults to the profile city.' },
+            hours: { type: "number", minimum: 1, maximum: 720, description: "Only jobs posted within this many hours. 24 = last day, 168 = last week. Default 24." }
+          },
+          required: ["role"]
+        },
+        run: async ({ role, location: location2, hours = 24 }) => {
+          const found = await env.search({ role, location: location2, hours });
+          found.jobs.forEach((j) => {
+            const key = `J${memory.order.length + 1}`;
+            const dup = [...memory.jobs.entries()].find(([, x]) => x.id === j.id);
+            if (dup) return;
+            memory.jobs.set(key, j);
+            memory.order.push(key);
+          });
+          const keys = [...memory.jobs.entries()].filter(([, j]) => found.jobs.some((f) => f.id === j.id)).map(([k]) => k);
+          return {
+            found: found.jobs.length,
+            sites: found.platforms,
+            jobs: keys.slice(0, 15).map((k) => {
+              const j = memory.jobs.get(k);
+              return { id: k, title: j.title, company: j.company, location: j.location || "", site: j.via || j.platform, posted_hours_ago: hoursAgo(j) };
+            }),
+            note: found.jobs.length > 15 ? `Showing 15 of ${found.jobs.length}. Use rank_jobs to pick the best.` : found.jobs.length ? void 0 : "No jobs found. Try a broader role, a bigger hours value, or no location."
+          };
+        }
+      },
+      {
+        name: "rank_jobs",
+        description: "Scores jobs from your earlier search against the user\u2019s skills and roles (match percent 0-100) and returns the best ones, highest first. Read-only. Use after search_jobs.",
+        parameters: {
+          type: "object",
+          properties: {
+            job_ids: { type: "array", items: { type: "string" }, description: 'Ids from search_jobs, e.g. ["J1","J2"]. Omit to rank every job found so far.' },
+            top_n: { type: "number", minimum: 1, maximum: 10, description: "How many to return. Default 3." }
+          },
+          required: []
+        },
+        run: ({ job_ids, top_n = 3 }) => {
+          if (!memory.order.length) throw new Error("Nothing to rank yet \u2014 call search_jobs first.");
+          const ids = job_ids && job_ids.length ? job_ids : memory.order;
+          const ranked = ids.map((id) => {
+            const j = need(id);
+            const s = env.score(j);
+            return { id: String(id).toUpperCase(), title: j.title, company: j.company, site: j.via || j.platform, match_percent: s.percent, matched_skills: s.matched, experience_fit: s.expFit || "unknown" };
+          }).sort((a, b) => b.match_percent - a.match_percent).slice(0, top_n);
+          return { ranked };
+        }
+      },
+      {
+        name: "save_job",
+        description: "Saves ONE job to the user\u2019s Saved section so they can apply later. This changes the user\u2019s data \u2014 only call it when the user asked you to save something. Needs an id from search_jobs.",
+        parameters: { type: "object", properties: { job_id: { type: "string", description: 'Id from search_jobs, e.g. "J3"' } }, required: ["job_id"] },
+        run: async ({ job_id }) => {
+          const j = need(job_id);
+          const res = await env.saveJob(j);
+          return { result: res === "already" ? "already saved" : "saved", job: `${j.title} at ${j.company}` };
+        }
+      },
+      {
+        name: "list_saved_jobs",
+        description: "Lists the jobs already in the user\u2019s Saved section, with ids like S1 and their status (Saved, Applied, Interview\u2026). Read-only. Call this before removing anything, or to answer questions about what is saved.",
+        parameters: { type: "object", properties: {}, required: [] },
+        run: () => {
+          const items = env.listSaved();
+          memory.saved.clear();
+          items.forEach((j, i) => memory.saved.set(`S${i + 1}`, j));
+          if (!items.length) return { count: 0, jobs: [], note: "The Saved section is empty." };
+          return { count: items.length, jobs: items.slice(0, 30).map((j, i) => ({ id: `S${i + 1}`, title: j.title, company: j.company, status: j.status || "Saved", site: j.via || j.platform })) };
+        }
+      },
+      {
+        name: "remove_saved_job",
+        description: 'Removes jobs from the user\u2019s Saved section. This DELETES saved data \u2014 only call it when the user asked you to remove something. Needs ids from list_saved_jobs (S1, S2\u2026) or search_jobs (J1\u2026). Pass ["all"] only if the user asked to clear the whole list.',
+        parameters: { type: "object", properties: { job_ids: { type: "array", items: { type: "string" }, description: 'Ids to remove, e.g. ["S1","S3"], or ["all"] to empty the Saved list.' } }, required: ["job_ids"] },
+        run: async ({ job_ids }) => {
+          if (!job_ids.length) throw new Error('job_ids is empty. Pass at least one id such as ["S1"]. Call list_saved_jobs to see them.');
+          let targets;
+          if (job_ids.length === 1 && String(job_ids[0]).toLowerCase() === "all") {
+            if (!memory.saved.size) env.listSaved().forEach((j, i) => memory.saved.set(`S${i + 1}`, j));
+            targets = [...memory.saved.values()];
+          } else {
+            targets = job_ids.map((id) => {
+              const key = String(id).toUpperCase();
+              const j = memory.saved.get(key) || memory.jobs.get(key);
+              if (!j) throw new Error(`Id "${id}" not found. ${memory.saved.size ? `Saved ids: ${[...memory.saved.keys()].slice(0, 15).join(", ")}.` : "Call list_saved_jobs first to get ids."}`);
+              return j;
+            });
+          }
+          const removed = [];
+          for (const j of targets) if (await env.removeSaved(j.id) === "removed") removed.push(`${j.title} at ${j.company}`);
+          memory.saved.clear();
+          return { removed_count: removed.length, removed, note: removed.length ? "Ids changed. Call list_saved_jobs again if you need more ids." : "Nothing was removed \u2014 those jobs were not in the Saved list." };
+        }
+      },
+      {
+        name: "calculate",
+        description: "Evaluates an arithmetic expression exactly. Use it for ANY maths (averages, totals, percentages) instead of computing in your head. Supports + - * / % ^ ( ) and avg, sum, min, max, round, sqrt, exp.",
+        parameters: { type: "object", properties: { expression: { type: "string", description: 'For example "avg(82,76,71)" or "(3*4)+2^3"' } }, required: ["expression"] },
+        run: ({ expression }) => ({ expression, result: calculate(expression) })
+      }
+    ];
+    return { tools, memory };
+  }
+  async function runTool(tools, name, args) {
+    const tool = tools.find((t) => t.name === name);
+    if (!tool) return { ok: false, content: { error: `Unknown tool "${name}". Available tools: ${tools.map((t) => t.name).join(", ")}.` } };
+    const problems = validateArgs(tool.parameters, args ?? {});
+    if (problems.length) return { ok: false, content: { error: `Bad arguments for ${name}: ${problems.join("; ")}. Expected: ${JSON.stringify(tool.parameters.properties)}` } };
+    try {
+      return { ok: true, content: await tool.run(args ?? {}) };
+    } catch (e) {
+      return { ok: false, content: { error: `${name} failed: ${e.message}` } };
+    }
+  }
+
+  // src/agent.js
+  var SYSTEM2 = () => `You are the job-hunting agent inside the "Hungry cheetha" Chrome extension.
+You help the user find and shortlist jobs using TOOLS. You cannot see live job postings yourself \u2014 never invent jobs,
+companies or numbers; get them from tools. Do any arithmetic with the calculate tool.
+Plan briefly, call one tool at a time, read each result, then decide the next step.
+Only call save_job or remove_saved_job when the user explicitly asked you to save or remove something (call list_saved_jobs first to get ids before removing).
+If a tool returns an error, read it, fix your arguments and try again.
+When you have what you need, reply with a short final answer (no tool call) that names the jobs, companies and match percentages you found.
+The conversation may continue over several user messages; job ids (J1, J2\u2026) from earlier searches stay valid, so use them for follow-ups instead of searching again.
+Today is ${(/* @__PURE__ */ new Date()).toDateString()}.`;
+  var log2 = (...a) => console.log("%c[Agent]", "color:#d9791c;font-weight:bold", ...a);
+  var upper = (s) => Array.isArray(s) ? s.map(upper) : s && typeof s === "object" ? Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === "type" && typeof v === "string" ? v.toUpperCase() : upper(v)])) : s;
+  async function post(url, headers, body, signal, who) {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal });
+    if (!res.ok) {
+      let detail = "";
+      try {
+        detail = (await res.text()).slice(0, 300);
+      } catch {
+      }
+      throw new Error(`${who} returned HTTP ${res.status}.${[400, 401, 403].includes(res.status) ? " Check your API key and model id." : ""} ${detail}`.trim());
+    }
+    return res.json();
+  }
+  async function callGemini({ model, key, messages, tools, signal }) {
+    if (!key) throw new Error("Add your Gemini API key first.");
+    const contents = messages.map((m) => {
+      if (m.role === "user") return { role: "user", parts: [{ text: m.text }] };
+      if (m.role === "assistant") return m.raw;
+      return { role: "user", parts: m.results.map((r) => ({ functionResponse: { ...r.hasId ? { id: r.id } : {}, name: r.name, response: r.ok ? { result: r.content } : r.content } })) };
+    });
+    const data = await post(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      { "x-goog-api-key": key },
+      { systemInstruction: { parts: [{ text: SYSTEM2() }] }, contents, tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }], generationConfig: { temperature: 0 } },
+      signal,
+      "Gemini"
+    );
+    const cand = data.candidates?.[0];
+    if (!cand?.content?.parts?.length) throw new Error(`Gemini returned no content${cand?.finishReason ? ` (finish reason: ${cand.finishReason})` : ""}${data.promptFeedback?.blockReason ? ` \u2014 blocked: ${data.promptFeedback.blockReason}` : ""}.`);
+    const parts = cand.content.parts;
+    return {
+      text: parts.filter((p) => p.text && !p.thought).map((p) => p.text).join("").trim(),
+      calls: parts.filter((p) => p.functionCall).map((p, i) => ({ id: p.functionCall.id || `call_${i + 1}`, hasId: Boolean(p.functionCall.id), name: p.functionCall.name, args: p.functionCall.args || {} })),
+      raw: { role: "model", parts },
+      usage: { input: data.usageMetadata?.promptTokenCount || 0, output: data.usageMetadata?.candidatesTokenCount || 0 }
+    };
+  }
+  async function callClaude({ model, key, messages, tools, signal }) {
+    if (!key) throw new Error("Add your Anthropic API key first.");
+    const msgs = messages.map((m) => {
+      if (m.role === "user") return { role: "user", content: m.text };
+      if (m.role === "assistant") return { role: "assistant", content: m.raw.content };
+      return { role: "user", content: m.results.map((r) => ({ type: "tool_result", tool_use_id: r.id, content: JSON.stringify(r.content), is_error: !r.ok })) };
+    });
+    const data = await post(
+      "https://api.anthropic.com/v1/messages",
+      { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+      { model, max_tokens: 1500, temperature: 0, system: SYSTEM2(), messages: msgs, tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) },
+      signal,
+      "Claude"
+    );
+    const blocks = data.content || [];
+    return {
+      text: blocks.filter((b) => b.type === "text").map((b) => b.text).join("").trim(),
+      calls: blocks.filter((b) => b.type === "tool_use").map((b) => ({ id: b.id, name: b.name, args: b.input || {} })),
+      raw: { role: "assistant", content: blocks },
+      usage: { input: data.usage?.input_tokens || 0, output: data.usage?.output_tokens || 0 }
+    };
+  }
+  var ADAPTERS = { gemini: callGemini, claude: callClaude };
+  async function runAgent(query, cfg, hooks = {}) {
+    const call = ADAPTERS[cfg.provider];
+    if (!call) throw new Error(`Unknown provider "${cfg.provider}"`);
+    const max = cfg.maxIterations || 6;
+    const messages = cfg.history || [];
+    const base = messages.length;
+    messages.push({ role: "user", text: query });
+    const steps = [];
+    const usage = { input: 0, output: 0 };
+    const emit = (s) => {
+      const step = { ...s, at: Date.now() };
+      steps.push(step);
+      hooks.onStep?.(step);
+      return step;
+    };
+    emit({ type: "user", text: query });
+    log2(base ? `follow-up (chat already has ${base} message(s)):` : "start:", query);
+    try {
+      for (let round = 1; round <= max; round++) {
+        log2(`round ${round}/${max} \u2014 calling the LLM with ${messages.length} message(s) of history`);
+        const t0 = performance.now();
+        const out = await call({ model: cfg.model, key: cfg.key, messages, tools: cfg.tools, signal: cfg.signal });
+        usage.input += out.usage.input;
+        usage.output += out.usage.output;
+        messages.push({ role: "assistant", text: out.text, calls: out.calls, raw: out.raw });
+        log2(`round ${round} LLM reply:`, { text: out.text, tool_calls: out.calls.map((c) => `${c.name}(${JSON.stringify(c.args)})`) });
+        emit({ type: "llm", round, text: out.text, calls: out.calls.map((c) => ({ name: c.name, args: c.args })), ms: Math.round(performance.now() - t0), historyLength: messages.length - 1 });
+        if (!out.calls.length) {
+          const answer = out.text || "(The model returned an empty answer.)";
+          emit({ type: "final", round, text: answer });
+          log2("final answer:", answer);
+          return { ok: true, answer, steps, messages, rounds: round, usage };
+        }
+        const results = [];
+        for (const c of out.calls) {
+          emit({ type: "tool_call", round, name: c.name, args: c.args });
+          const r = await runTool(cfg.tools, c.name, c.args);
+          log2(`tool ${c.name} \u2192`, r.ok ? "ok" : "ERROR", r.content);
+          results.push({ id: c.id, hasId: c.hasId, name: c.name, ok: r.ok, content: r.content });
+          emit({ type: "tool_result", round, name: c.name, ok: r.ok, content: r.content });
+        }
+        messages.push({ role: "tool", results });
+      }
+    } catch (e) {
+      messages.length = base;
+      throw e;
+    }
+    const note = `Stopped after ${max} rounds without a final answer. Try a simpler request.`;
+    emit({ type: "stopped", text: note });
+    log2(note);
+    return { ok: false, answer: note, steps, messages, rounds: max, usage };
+  }
+  var fence = (o) => "```json\n" + JSON.stringify(o, null, 2) + "\n```";
+  function runToMarkdown(run, meta = {}) {
+    const out = [
+      `## Run \u2014 ${meta.when || (/* @__PURE__ */ new Date()).toLocaleString()}${meta.turn > 1 ? ` (follow-up #${meta.turn - 1} in the same chat)` : ""}`,
+      "",
+      `- Model: ${meta.provider || ""} / ${meta.model || ""}`,
+      `- Rounds (LLM calls): ${run.rounds}`,
+      `- Tokens in/out: ${run.usage.input}/${run.usage.output}`,
+      `- Tools used: ${[...new Set(run.steps.filter((s) => s.type === "tool_call").map((s) => s.name))].join(", ") || "none"}`,
+      ""
+    ];
+    for (const s of run.steps) {
+      if (s.type === "user") out.push("**User:**", "", `> ${s.text}`, "");
+      else if (s.type === "llm") out.push(`### Round ${s.round} \u2014 LLM call (${s.ms} ms, sees ${s.historyLength} earlier message${s.historyLength === 1 ? "" : "s"})`, "", s.text ? `**LLM said:** ${s.text}` : "**LLM said:** _(no text, only a tool call)_", "");
+      else if (s.type === "tool_call") out.push(`**Tool call:** \`${s.name}\``, "", fence(s.args), "");
+      else if (s.type === "tool_result") out.push(`**Tool result** (${s.ok ? "ok" : "ERROR"}):`, "", fence(s.content), "");
+      else if (s.type === "final") out.push("**Final answer:**", "", `> ${s.text.replace(/\n/g, "\n> ")}`, "");
+      else if (s.type === "stopped") out.push(`**Stopped:** ${s.text}`, "");
+    }
+    return out.join("\n");
+  }
+
+  // src/agentui.js
+  var EXAMPLES = [
+    "Find the latest jobs for my profile from the last 24 hours, rank them, and tell me the top 3.",
+    "Search my first role in my city for the last 3 days, then calculate the average match percent of the top 3.",
+    "Find jobs from the last week for my first two roles and save the single best match."
+  ];
+  function initAgent(deps) {
+    const { state: state2, persist: persist2, fetchAll: fetchAll2, buildJobs: buildJobs2, scoreJob: scoreJob2, toast: toast2, paintShell: paintShell2 } = deps;
+    let running = false;
+    let session = null;
+    let log3 = [];
+    chrome.storage.local.get("agentLog").then((d) => {
+      log3 = Array.isArray(d.agentLog) ? d.agentLog : [];
+      paintButtons();
+    }).catch(() => {
+    });
+    const env = () => ({
+      getProfile: () => state2.profile,
+      search: async ({ role, location: location2, hours }) => {
+        const p = state2.profile, statuses = {};
+        const ctx = { roles: [role], skills: p.skills, location: location2 || p.location, hours, careerPages: state2.settings.careerPages };
+        const raw = await fetchAll2(ctx, state2.settings.platforms, (id, st) => {
+          statuses[id] = st;
+        });
+        const sites = Object.fromEntries(Object.entries(statuses).filter(([, s]) => s.state !== "loading").map(([id, s]) => [id, s.state === "ok" ? `${s.count} jobs` : `unavailable: ${s.message}`]));
+        return { jobs: buildJobs2(raw, p, hours), platforms: sites };
+      },
+      score: (job) => scoreJob2(job, state2.profile),
+      listSaved: () => state2.saved,
+      removeSaved: async (id) => {
+        const before = state2.saved.length;
+        state2.saved = state2.saved.filter((s) => s.id !== id);
+        if (state2.saved.length === before) return "not saved";
+        await persist2("saved");
+        paintShell2();
+        return "removed";
+      },
+      saveJob: async (j) => {
+        if (state2.saved.some((s) => s.id === j.id)) return "already";
+        const { isNew, ...rest } = j;
+        state2.saved.unshift({ ...rest, status: "Saved", savedAt: Date.now(), notes: "" });
+        await persist2("saved");
+        paintShell2();
+        return "saved";
+      }
+    });
+    function paintSettings() {
+      const a = state2.settings.ai, p = a.provider;
+      $("ag-provider").value = p;
+      $("ag-model").value = a[p].model || PROVIDERS[p].model;
+      $("ag-key").value = a[p].key || "";
+    }
+    $("ag-provider").addEventListener("change", async (e) => {
+      state2.settings.ai.provider = e.target.value;
+      paintSettings();
+      await persist2("settings");
+    });
+    $("ag-model").addEventListener("change", async (e) => {
+      const a = state2.settings.ai;
+      a[a.provider].model = e.target.value.trim() || PROVIDERS[a.provider].model;
+      await persist2("settings");
+    });
+    $("ag-key").addEventListener("change", async (e) => {
+      const a = state2.settings.ai;
+      a[a.provider].key = e.target.value.trim();
+      await persist2("settings");
+    });
+    $("ag-examples").innerHTML = EXAMPLES.map((t, i) => `<button type="button" class="pchip" data-ex="${i}">${esc(t)}</button>`).join("");
+    $("ag-examples").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ex]");
+      if (b) {
+        $("ag-query").value = EXAMPLES[b.dataset.ex];
+        $("ag-query").focus();
+      }
+    });
+    function paintButtons() {
+      $("ag-export").disabled = !log3.length;
+      $("ag-clear-log").disabled = false;
+      $("ag-log-count").textContent = log3.length ? `${log3.length} run${log3.length === 1 ? "" : "s"} saved in the log` : "";
+    }
+    const short = (o, n = 700) => {
+      const s = JSON.stringify(o, null, 2);
+      return s.length > n ? s.slice(0, n) + "\n\u2026 (" + (s.length - n) + " more characters)" : s;
+    };
+    const argText = (a) => {
+      const s = JSON.stringify(a);
+      return s === "{}" ? "()" : `(${s.slice(1, -1).replace(/"([a-z_]+)":/g, "$1: ")})`;
+    };
+    function stepHtml(s) {
+      if (s.type === "user") return `<div class="ag-step user"><div class="ag-tag">You</div><div class="ag-body">${esc(s.text)}</div></div>`;
+      if (s.type === "llm") return `<div class="ag-step llm"><div class="ag-tag">AI \xB7 round ${s.round}</div><div class="ag-body">${s.text ? esc(s.text) : '<span class="muted">decided to use a tool</span>'}<div class="ag-meta">LLM call ${s.round} \xB7 saw ${s.historyLength} earlier message${s.historyLength === 1 ? "" : "s"} \xB7 ${(s.ms / 1e3).toFixed(1)} s</div></div></div>`;
+      if (s.type === "tool_call") return `<div class="ag-step call"><div class="ag-tag">\u{1F527} Tool call</div><div class="ag-body"><code>${esc(s.name)}${esc(argText(s.args))}</code></div></div>`;
+      if (s.type === "tool_result") return `<div class="ag-step result ${s.ok ? "" : "bad"}"><div class="ag-tag">${s.ok ? "\u21B3 Result" : "\u26A0 Error"}</div><div class="ag-body"><details ${s.ok ? "" : "open"}><summary>${esc(s.name)} ${s.ok ? "returned" : "failed"}</summary><pre>${esc(short(s.content))}</pre></details></div></div>`;
+      if (s.type === "final") return `<div class="ag-step final"><div class="ag-tag">\u2705 Answer</div><div class="ag-body">${esc(s.text).replace(/\n/g, "<br>")}</div></div>`;
+      return `<div class="ag-step bad"><div class="ag-tag">Stopped</div><div class="ag-body">${esc(s.text)}</div></div>`;
+    }
+    const chain = () => $("ag-chain");
+    function addStep(s) {
+      $("ag-pending")?.remove();
+      chain().insertAdjacentHTML("beforeend", stepHtml(s));
+      if (s.type !== "final" && s.type !== "stopped") chain().insertAdjacentHTML("beforeend", '<div id="ag-pending" class="ag-pending"><i></i><i></i><i></i> working\u2026</div>');
+      chain().lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    function paintMode() {
+      const chatting = Boolean(session && session.messages.length);
+      $("ag-run").textContent = chatting ? "Send follow-up" : "Run agent";
+      $("ag-query").placeholder = chatting ? "Ask a follow-up, e.g. \u201Csave the best one\u201D or \u201Conly remote jobs\u201D" : "e.g. Find the latest jobs for my profile from the last 24 hours and tell me the top 3.";
+      $("ag-query-label").textContent = chatting ? "Your follow-up (the agent remembers this chat)" : "What should the agent do?";
+    }
+    $("ag-run").addEventListener("click", async () => {
+      if (running) return;
+      const query = $("ag-query").value.trim(), status = $("ag-status"), a = state2.settings.ai;
+      status.className = "helper";
+      if (!state2.profile) {
+        status.className = "helper error";
+        status.textContent = "Confirm your profile first (Profile page) \u2014 the agent searches with it.";
+        return;
+      }
+      if (!query) {
+        status.className = "helper error";
+        status.textContent = "Type what you want the agent to do, or pick an example.";
+        return;
+      }
+      a[a.provider].key = $("ag-key").value.trim();
+      a[a.provider].model = $("ag-model").value.trim() || PROVIDERS[a.provider].model;
+      running = true;
+      $("ag-run").disabled = true;
+      status.textContent = "";
+      const cfg = { provider: a.provider, model: a[a.provider].model, key: a[a.provider].key };
+      try {
+        await persist2("settings");
+        if (session && (session.provider !== cfg.provider || session.model !== cfg.model)) {
+          session = null;
+          chain().innerHTML = "";
+          toast2("Model changed \u2014 started a new chat.");
+        }
+        if (!session) {
+          session = { messages: [], tools: createTools(env()).tools, provider: cfg.provider, model: cfg.model, turns: 0 };
+          chain().innerHTML = "";
+        }
+        session.turns++;
+        $("ag-query").value = "";
+        const run = await runAgent(query, { ...cfg, tools: session.tools, history: session.messages, maxIterations: 6 }, { onStep: addStep });
+        $("ag-pending")?.remove();
+        log3.push(runToMarkdown(run, { provider: cfg.provider, model: cfg.model, turn: session.turns }));
+        log3 = log3.slice(-30);
+        await chrome.storage.local.set({ agentLog: log3 });
+        paintButtons();
+        status.textContent = `Done in ${run.rounds} LLM call${run.rounds === 1 ? "" : "s"} \xB7 ${run.usage.input + run.usage.output} tokens. Ask a follow-up below, or Clear to start a new chat.`;
+        paintMode();
+      } catch (e) {
+        $("ag-pending")?.remove();
+        if (session && !session.messages.length) session = null;
+        $("ag-query").value = query;
+        status.className = "helper error";
+        status.textContent = /failed to fetch/i.test(e.message) ? "Could not reach the AI service. Check your internet connection." : e.message;
+      } finally {
+        running = false;
+        $("ag-run").disabled = false;
+      }
+    });
+    $("ag-query").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("ag-run").click();
+    });
+    $("ag-export").addEventListener("click", () => {
+      const head = `# Hungry cheetha \u2014 agent logs
+
+Copy of the conversation, tool calls and tool results from the job agent. Exported ${(/* @__PURE__ */ new Date()).toLocaleString()}.
+
+`;
+      const url = URL.createObjectURL(new Blob([head + log3.join("\n\n---\n\n") + "\n"], { type: "text/markdown" }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: "agent-logs.md" });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2e3);
+    });
+    $("ag-clear-log").addEventListener("click", async () => {
+      if (running) return;
+      log3 = [];
+      await chrome.storage.local.remove("agentLog");
+      session = null;
+      chain().innerHTML = "";
+      $("ag-status").textContent = "";
+      paintMode();
+      paintButtons();
+      toast2("Started a new chat. The saved log was cleared too.");
+    });
+    return { paint: paintSettings };
+  }
+
   // src.js
   var TIME_OPTIONS = [[1, "1 hour"], [6, "6 hours"], [12, "12 hours"], [24, "24 hours"], [72, "3 days"], [168, "7 days"], [720, "30 days"]];
   var ICON_BOOKMARK = (filled) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`;
@@ -45826,6 +46428,7 @@ ${String(resumeText2).slice(0, 12e3)}
     if (next === "profile") showProfile();
     if (next === "jobs") renderJobs();
     if (next === "saved") renderSaved();
+    if (next === "agent") agent.paint();
     if (next === "analytics") $("analytics").innerHTML = renderAnalytics(state);
     window.scrollTo(0, 0);
   }
@@ -46305,6 +46908,7 @@ ${String(resumeText2).slice(0, 12e3)}
     await persist("settings");
     renderJobs();
   });
+  var agent = initAgent({ state, persist, fetchAll, buildJobs, scoreJob, toast, paintShell });
   (async () => {
     try {
       await load();

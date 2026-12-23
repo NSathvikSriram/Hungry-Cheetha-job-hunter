@@ -4,10 +4,11 @@
 import { $, esc, norm, ago, safeUrl, openUrl, toast } from './src/util.js';
 import { extractText, parseResume } from './src/resume.js';
 import { PLATFORMS, platformById, fetchAll, searchUrl } from './src/providers.js';
-import { buildJobs } from './src/match.js';
+import { buildJobs, scoreJob } from './src/match.js';
 import { state, STATUSES, load, persist, wipe } from './src/store.js';
 import { renderAnalytics } from './src/analytics.js';
 import { extractProfile, PROVIDERS } from './src/ai.js';
+import { initAgent } from './src/agentui.js';
 
 const TIME_OPTIONS = [[1, '1 hour'], [6, '6 hours'], [12, '12 hours'], [24, '24 hours'], [72, '3 days'], [168, '7 days'], [720, '30 days']];
 const ICON_BOOKMARK = filled => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`;
@@ -67,6 +68,7 @@ function go(next) {
   if (next === 'profile') showProfile();
   if (next === 'jobs') renderJobs();
   if (next === 'saved') renderSaved();
+  if (next === 'agent') agent.paint();
   if (next === 'analytics') $('analytics').innerHTML = renderAnalytics(state);
   window.scrollTo(0, 0);
 }
@@ -465,6 +467,8 @@ $('search').addEventListener('input', () => { clearTimeout(searchTimer); searchT
 $('job-location').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderJobs, 150); });
 $('min-match').addEventListener('change', async e => { state.settings.minMatch = Number(e.target.value); await persist('settings'); renderJobs(); });
 $('sort').addEventListener('change', async e => { state.settings.sort = e.target.value; await persist('settings'); renderJobs(); });
+
+const agent = initAgent({ state, persist, fetchAll, buildJobs, scoreJob, toast, paintShell });
 
 // ------------------------------------------------------------------ start
 (async () => {
