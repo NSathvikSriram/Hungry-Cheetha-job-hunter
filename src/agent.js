@@ -7,6 +7,7 @@ const SYSTEM = () => `You are the job-hunting agent inside the "Hungry cheetha" 
 You help the user find and shortlist jobs using TOOLS. You cannot see live job postings yourself — never invent jobs,
 companies or numbers; get them from tools. Do any arithmetic with the calculate tool.
 Plan briefly, call one tool at a time, read each result, then decide the next step.
+Be efficient: save_job and remove_saved_job accept several ids in ONE call, and you may request several independent tool calls in the same turn.
 Only call save_job or remove_saved_job when the user explicitly asked you to save or remove something (call list_saved_jobs first to get ids before removing).
 If a tool returns an error, read it, fix your arguments and try again.
 When you have what you need, reply with a short final answer (no tool call) that names the jobs, companies and match percentages you found.
@@ -33,11 +34,11 @@ async function callGemini({ model, key, messages, tools, signal }) {
   const contents = messages.map(m => {
     if (m.role === 'user') return { role: 'user', parts: [{ text: m.text }] };
     if (m.role === 'assistant') return m.raw;   // sent back exactly as received (keeps any thought signatures)
-    return { role: 'user', parts: m.results.map(r => ({ functionResponse: { ...(r.hasId ? { id: r.id } : {}), name: r.name, response: r.ok ? { result: r.content } : r.content } })) };
+    return { role: 'user', parts: [...m.results.map(r => ({ functionResponse: { ...(r.hasId ? { id: r.id } : {}), name: r.name, response: r.ok ? { result: r.content } : r.content } })), ...(m.note ? [{ text: m.note }] : [])] };
   });
   const data = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     { 'x-goog-api-key': key },
-    { systemInstruction: { parts: [{ text: SYSTEM() }] }, contents, tools: [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }], generationConfig: { temperature: 0 } },
+    { systemInstruction: { parts: [{ text: SYSTEM() }] }, contents, ...(tools.length ? { tools: [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }] } : {}), generationConfig: { temperature: 0 } },
     signal, 'Gemini');
   const cand = data.candidates?.[0];
   if (!cand?.content?.parts?.length) throw new Error(`Gemini returned no content${cand?.finishReason ? ` (finish reason: ${cand.finishReason})` : ''}${data.promptFeedback?.blockReason ? ` — blocked: ${data.promptFeedback.blockReason}` : ''}.`);
@@ -55,11 +56,11 @@ async function callClaude({ model, key, messages, tools, signal }) {
   const msgs = messages.map(m => {
     if (m.role === 'user') return { role: 'user', content: m.text };
     if (m.role === 'assistant') return { role: 'assistant', content: m.raw.content };
-    return { role: 'user', content: m.results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: JSON.stringify(r.content), is_error: !r.ok })) };
+    return { role: 'user', content: [...m.results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: JSON.stringify(r.content), is_error: !r.ok })), ...(m.note ? [{ type: 'text', text: m.note }] : [])] };
   });
   const data = await post('https://api.anthropic.com/v1/messages',
     { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    { model, max_tokens: 1500, temperature: 0, system: SYSTEM(), messages: msgs, tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.parameters })) },
+    { model, max_tokens: 1500, temperature: 0, system: SYSTEM(), messages: msgs, ...(tools.length ? { tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}) },
     signal, 'Claude');
   const blocks = data.content || [];
   return {
@@ -74,7 +75,7 @@ const ADAPTERS = { gemini: callGemini, claude: callClaude };
 
 // ---------------------------------------------------------------- the loop
 /**
- * cfg: { provider, model, key, tools, maxIterations = 6, signal, history }
+ * cfg: { provider, model, key, tools, maxIterations = 8, signal, history }
  * history: the messages array of an ongoing chat. Pass the same array again to CONTINUE the conversation —
  *   the new question is added to it and the model sees everything said before. Omit it for a fresh chat.
  * hooks.onStep(step) is called live: { type: 'user'|'llm'|'tool_call'|'tool_result'|'final'|'stopped', ... }
@@ -83,7 +84,7 @@ const ADAPTERS = { gemini: callGemini, claude: callClaude };
 export async function runAgent(query, cfg, hooks = {}) {
   const call = ADAPTERS[cfg.provider];
   if (!call) throw new Error(`Unknown provider "${cfg.provider}"`);
-  const max = cfg.maxIterations || 6;
+  const max = cfg.maxIterations || 8;
   const messages = cfg.history || [];
   const base = messages.length;   // if a run fails midway we roll back to here so the chat stays valid
   messages.push({ role: 'user', text: query });
@@ -121,6 +122,22 @@ export async function runAgent(query, cfg, hooks = {}) {
     }
     messages.push({ role: 'tool', results });
   }
+
+  // Out of rounds. Instead of giving up, ask ONCE for a final answer from what was gathered, with tools switched off.
+  const safe = messages.length;
+  messages.at(-1).note = `You have used all ${max} tool rounds. Do not call any more tools. Give your final answer now, using the results above. If the task is unfinished, say what is done and what is left.`;
+  log('out of rounds — asking for a final answer with tools switched off');
+  const t0 = performance.now();
+  const last = await call({ model: cfg.model, key: cfg.key, messages, tools: [], signal: cfg.signal });
+  usage.input += last.usage.input; usage.output += last.usage.output;
+  if (last.text && !last.calls.length) {
+    messages.push({ role: 'assistant', text: last.text, calls: [], raw: last.raw });
+    emit({ type: 'llm', round: max + 1, text: '', calls: [], ms: Math.round(performance.now() - t0), historyLength: safe });
+    emit({ type: 'final', round: max + 1, text: last.text });
+    log('final answer (after the round limit):', last.text);
+    return { ok: true, answer: last.text, steps, messages, rounds: max + 1, usage };
+  }
+  delete messages.at(-1).note; messages.length = safe;   // keep the chat valid for a follow-up
   } catch (e) { messages.length = base; throw e; }
 
   const note = `Stopped after ${max} rounds without a final answer. Try a simpler request.`;

@@ -47,7 +47,7 @@ Offline checks of the streaming, validation and retry logic (no keys needed): `n
 
 The **Agent** page turns the extension into an agentic plugin. You type a goal in plain English; the AI decides which tools to call, the extension runs them, and every step is shown on screen. The AI cannot see live job postings, so it has to use tools instead of making jobs up.
 
-**The loop** (`src/agent.js`): call the LLM → it asks for a tool → we run it → we send the result back → call the LLM again with the **whole history** (your request, every earlier reply, tool call and tool result) → repeat until it gives a final answer, capped at 6 rounds. Uses native tool-calling for Gemini (function declarations) and Claude Haiku (tools). Unknown tools, bad arguments and failing tools never crash the loop: they become an error message the model can read and fix.
+**The loop** (`src/agent.js`): call the LLM → it asks for a tool → we run it → we send the result back → call the LLM again with the **whole history** (your request, every earlier reply, tool call and tool result) → repeat until it gives a final answer, capped at 8 rounds (if it runs out, it is asked once for a final answer from what it gathered). Uses native tool-calling for Gemini (function declarations) and Claude Haiku (tools). Unknown tools, bad arguments and failing tools never crash the loop: they become an error message the model can read and fix.
 
 **Tools** (`src/tools.js`), each with one job, a described schema and a teaching error message:
 
@@ -56,7 +56,7 @@ The **Agent** page turns the extension into an agentic plugin. You type a goal i
 | `get_profile` | your confirmed roles, skills, years, city | no |
 | `search_jobs(role, location?, hours?)` | live jobs from the platforms you enabled, as short summaries with ids J1, J2… | no |
 | `rank_jobs(job_ids?, top_n?)` | match % against your skills, best first | no |
-| `save_job(job_id)` | saves one job to Saved (only when you ask) | yes |
+| `save_job(job_ids)` | saves one or several jobs to Saved in one call (only when you ask) | yes |
 | `list_saved_jobs` | the jobs already in your Saved section, with status | no |
 | `remove_saved_job(job_ids)` | removes jobs from Saved (only when you ask) | yes |
 | `calculate(expression)` | exact arithmetic (no `eval`), e.g. `avg(90,70)` | no |

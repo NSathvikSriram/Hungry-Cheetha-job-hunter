@@ -45951,12 +45951,14 @@ ${String(resumeText2).slice(0, 12e3)}
       },
       {
         name: "save_job",
-        description: "Saves ONE job to the user\u2019s Saved section so they can apply later. This changes the user\u2019s data \u2014 only call it when the user asked you to save something. Needs an id from search_jobs.",
-        parameters: { type: "object", properties: { job_id: { type: "string", description: 'Id from search_jobs, e.g. "J3"' } }, required: ["job_id"] },
-        run: async ({ job_id }) => {
-          const j = need(job_id);
-          const res = await env.saveJob(j);
-          return { result: res === "already" ? "already saved" : "saved", job: `${j.title} at ${j.company}` };
+        description: "Saves one OR SEVERAL jobs to the user\u2019s Saved section so they can apply later. Pass all ids in ONE call. This changes the user\u2019s data \u2014 only call it when the user asked you to save something. Needs ids from search_jobs.",
+        parameters: { type: "object", properties: { job_ids: { type: "array", items: { type: "string" }, description: 'Ids from search_jobs, e.g. ["J3"] or ["J3","J4","J5"]' } }, required: ["job_ids"] },
+        run: async ({ job_ids }) => {
+          if (!job_ids.length) throw new Error('job_ids is empty. Pass at least one id such as ["J1"].');
+          const jobs = job_ids.map(need);
+          const out = [];
+          for (const j of jobs) out.push({ job: `${j.title} at ${j.company}`, result: await env.saveJob(j) === "already" ? "already saved" : "saved" });
+          return { saved_count: out.filter((o) => o.result === "saved").length, results: out };
         }
       },
       {
@@ -46021,6 +46023,7 @@ ${String(resumeText2).slice(0, 12e3)}
 You help the user find and shortlist jobs using TOOLS. You cannot see live job postings yourself \u2014 never invent jobs,
 companies or numbers; get them from tools. Do any arithmetic with the calculate tool.
 Plan briefly, call one tool at a time, read each result, then decide the next step.
+Be efficient: save_job and remove_saved_job accept several ids in ONE call, and you may request several independent tool calls in the same turn.
 Only call save_job or remove_saved_job when the user explicitly asked you to save or remove something (call list_saved_jobs first to get ids before removing).
 If a tool returns an error, read it, fix your arguments and try again.
 When you have what you need, reply with a short final answer (no tool call) that names the jobs, companies and match percentages you found.
@@ -46045,12 +46048,12 @@ Today is ${(/* @__PURE__ */ new Date()).toDateString()}.`;
     const contents = messages.map((m) => {
       if (m.role === "user") return { role: "user", parts: [{ text: m.text }] };
       if (m.role === "assistant") return m.raw;
-      return { role: "user", parts: m.results.map((r) => ({ functionResponse: { ...r.hasId ? { id: r.id } : {}, name: r.name, response: r.ok ? { result: r.content } : r.content } })) };
+      return { role: "user", parts: [...m.results.map((r) => ({ functionResponse: { ...r.hasId ? { id: r.id } : {}, name: r.name, response: r.ok ? { result: r.content } : r.content } })), ...m.note ? [{ text: m.note }] : []] };
     });
     const data = await post(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       { "x-goog-api-key": key },
-      { systemInstruction: { parts: [{ text: SYSTEM2() }] }, contents, tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }], generationConfig: { temperature: 0 } },
+      { systemInstruction: { parts: [{ text: SYSTEM2() }] }, contents, ...tools.length ? { tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }] } : {}, generationConfig: { temperature: 0 } },
       signal,
       "Gemini"
     );
@@ -46069,12 +46072,12 @@ Today is ${(/* @__PURE__ */ new Date()).toDateString()}.`;
     const msgs = messages.map((m) => {
       if (m.role === "user") return { role: "user", content: m.text };
       if (m.role === "assistant") return { role: "assistant", content: m.raw.content };
-      return { role: "user", content: m.results.map((r) => ({ type: "tool_result", tool_use_id: r.id, content: JSON.stringify(r.content), is_error: !r.ok })) };
+      return { role: "user", content: [...m.results.map((r) => ({ type: "tool_result", tool_use_id: r.id, content: JSON.stringify(r.content), is_error: !r.ok })), ...m.note ? [{ type: "text", text: m.note }] : []] };
     });
     const data = await post(
       "https://api.anthropic.com/v1/messages",
       { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      { model, max_tokens: 1500, temperature: 0, system: SYSTEM2(), messages: msgs, tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) },
+      { model, max_tokens: 1500, temperature: 0, system: SYSTEM2(), messages: msgs, ...tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {} },
       signal,
       "Claude"
     );
@@ -46090,7 +46093,7 @@ Today is ${(/* @__PURE__ */ new Date()).toDateString()}.`;
   async function runAgent(query, cfg, hooks = {}) {
     const call = ADAPTERS[cfg.provider];
     if (!call) throw new Error(`Unknown provider "${cfg.provider}"`);
-    const max = cfg.maxIterations || 6;
+    const max = cfg.maxIterations || 8;
     const messages = cfg.history || [];
     const base = messages.length;
     messages.push({ role: "user", text: query });
@@ -46107,13 +46110,13 @@ Today is ${(/* @__PURE__ */ new Date()).toDateString()}.`;
     try {
       for (let round = 1; round <= max; round++) {
         log2(`round ${round}/${max} \u2014 calling the LLM with ${messages.length} message(s) of history`);
-        const t0 = performance.now();
+        const t02 = performance.now();
         const out = await call({ model: cfg.model, key: cfg.key, messages, tools: cfg.tools, signal: cfg.signal });
         usage.input += out.usage.input;
         usage.output += out.usage.output;
         messages.push({ role: "assistant", text: out.text, calls: out.calls, raw: out.raw });
         log2(`round ${round} LLM reply:`, { text: out.text, tool_calls: out.calls.map((c) => `${c.name}(${JSON.stringify(c.args)})`) });
-        emit({ type: "llm", round, text: out.text, calls: out.calls.map((c) => ({ name: c.name, args: c.args })), ms: Math.round(performance.now() - t0), historyLength: messages.length - 1 });
+        emit({ type: "llm", round, text: out.text, calls: out.calls.map((c) => ({ name: c.name, args: c.args })), ms: Math.round(performance.now() - t02), historyLength: messages.length - 1 });
         if (!out.calls.length) {
           const answer = out.text || "(The model returned an empty answer.)";
           emit({ type: "final", round, text: answer });
@@ -46130,6 +46133,22 @@ Today is ${(/* @__PURE__ */ new Date()).toDateString()}.`;
         }
         messages.push({ role: "tool", results });
       }
+      const safe = messages.length;
+      messages.at(-1).note = `You have used all ${max} tool rounds. Do not call any more tools. Give your final answer now, using the results above. If the task is unfinished, say what is done and what is left.`;
+      log2("out of rounds \u2014 asking for a final answer with tools switched off");
+      const t0 = performance.now();
+      const last = await call({ model: cfg.model, key: cfg.key, messages, tools: [], signal: cfg.signal });
+      usage.input += last.usage.input;
+      usage.output += last.usage.output;
+      if (last.text && !last.calls.length) {
+        messages.push({ role: "assistant", text: last.text, calls: [], raw: last.raw });
+        emit({ type: "llm", round: max + 1, text: "", calls: [], ms: Math.round(performance.now() - t0), historyLength: safe });
+        emit({ type: "final", round: max + 1, text: last.text });
+        log2("final answer (after the round limit):", last.text);
+        return { ok: true, answer: last.text, steps, messages, rounds: max + 1, usage };
+      }
+      delete messages.at(-1).note;
+      messages.length = safe;
     } catch (e) {
       messages.length = base;
       throw e;
@@ -46303,7 +46322,7 @@ Today is ${(/* @__PURE__ */ new Date()).toDateString()}.`;
         }
         session.turns++;
         $("ag-query").value = "";
-        const run = await runAgent(query, { ...cfg, tools: session.tools, history: session.messages, maxIterations: 6 }, { onStep: addStep });
+        const run = await runAgent(query, { ...cfg, tools: session.tools, history: session.messages, maxIterations: 8 }, { onStep: addStep });
         $("ag-pending")?.remove();
         log3.push(runToMarkdown(run, { provider: cfg.provider, model: cfg.model, turn: session.turns }));
         log3 = log3.slice(-30);

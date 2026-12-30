@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+# your personal data, created when the server runs
+saved_jobs.json
+search_cache.json
+dashboard.html
+*.tmp

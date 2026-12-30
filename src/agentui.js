@@ -105,7 +105,7 @@ export function initAgent(deps) {
       if (!session) { session = { messages: [], tools: createTools(env()).tools, provider: cfg.provider, model: cfg.model, turns: 0 }; chain().innerHTML = ''; }
       session.turns++;
       $('ag-query').value = '';
-      const run = await runAgent(query, { ...cfg, tools: session.tools, history: session.messages, maxIterations: 6 }, { onStep: addStep });
+      const run = await runAgent(query, { ...cfg, tools: session.tools, history: session.messages, maxIterations: 8 }, { onStep: addStep });
       $('ag-pending')?.remove();
       log.push(runToMarkdown(run, { provider: cfg.provider, model: cfg.model, turn: session.turns }));
       log = log.slice(-30);

@@ -34,7 +34,7 @@ r = await runTool(T, 'search_jobs', { hours: 'today' });
 assert.ok(!r.ok && /missing required argument "role"/.test(r.content.error) && /"hours" must be a number, you sent "today"/.test(r.content.error));
 r = await runTool(T, 'search_jobs', { role: 'x', hours: 9999 });
 assert.ok(!r.ok && /at most 720/.test(r.content.error));
-r = await runTool(T, 'save_job', { job_id: 'J1' });
+r = await runTool(T, 'save_job', { job_ids: ['J1'] });
 assert.ok(!r.ok && /No search has run yet — call search_jobs first/.test(r.content.error));
 r = await runTool(T, 'rank_jobs', {});
 assert.ok(!r.ok && /call search_jobs first/.test(r.content.error));
@@ -46,10 +46,10 @@ r = await runTool(T, 'search_jobs', { role: 'Java Developer', hours: 24 });
 assert.ok(r.ok && r.content.found === 2 && r.content.jobs[0].id === 'J1' && r.content.jobs[0].posted_hours_ago === 3);
 r = await runTool(T, 'rank_jobs', { top_n: 2 });
 assert.deepEqual(r.content.ranked.map(x => x.id), ['J1', 'J2']);
-r = await runTool(T, 'save_job', { job_id: 'J9' });
+r = await runTool(T, 'save_job', { job_ids: ['J9'] });
 assert.ok(!r.ok && /Valid ids from your last search: J1, J2/.test(r.content.error));
-r = await runTool(T, 'save_job', { job_id: 'j1' });
-assert.ok(r.ok && r.content.result === 'saved'); assert.deepEqual(saved, ['a1']);
+r = await runTool(T, 'save_job', { job_ids: ['j1'] });
+assert.ok(r.ok && r.content.saved_count === 1); assert.deepEqual(saved, ['a1']);
 
 // ---- list / remove saved jobs
 {
@@ -136,6 +136,33 @@ const before = hist.length;
 globalThis.fetch = async () => new Response('{"error":"x"}', { status: 500 });
 await assert.rejects(() => runAgent('this will fail', { provider: 'gemini', model: 'm', key: 'k', tools: ft, history: hist }, {}), /HTTP 500/);
 assert.equal(hist.length, before, 'history rolled back after the failure');
+
+// ---- out of rounds: one final call with tools switched off gives a real answer, and the chat stays valid
+{
+  let m = 0; const bodies = [];
+  globalThis.fetch = async (u, init) => {
+    const b = JSON.parse(init.body); bodies.push(b);
+    const parts = b.tools ? [{ functionCall: { name: 'get_profile', args: {} } }] : [{ text: 'Here is what I found so far.' }];
+    return new Response(JSON.stringify({ candidates: [{ content: { role: 'model', parts } }] }), { status: 200 });
+  };
+  const h = [];
+  const r4 = await runAgent('too long', { provider: 'gemini', model: 'm', key: 'k', tools: fresh().tools, maxIterations: 3, history: h }, {});
+  assert.ok(r4.ok && /found so far/.test(r4.answer) && r4.rounds === 4);
+  assert.equal(bodies.length, 4); assert.ok(!bodies[3].tools, 'the last call has no tools');
+  assert.ok(bodies[3].contents.at(-1).parts.some(p => /used all 3 tool rounds/.test(p.text || '')));
+}
+
+// ---- save several jobs in one call
+{
+  const done = [];
+  const t = createTools({ getProfile: () => ({}), search: async () => ({ jobs: [{ id: 'p', title: 'A', company: 'X', platform: 'linkedin' }, { id: 'q', title: 'B', company: 'Y', platform: 'linkedin' }], platforms: {} }),
+    score: () => ({}), saveJob: async j => { done.push(j.id); return 'saved'; }, listSaved: () => [], removeSaved: async () => 'removed' });
+  await runTool(t.tools, 'search_jobs', { role: 'x' });
+  let q = await runTool(t.tools, 'save_job', { job_ids: ['J1', 'J9'] });
+  assert.ok(!q.ok && done.length === 0, 'nothing is saved if any id is wrong');
+  q = await runTool(t.tools, 'save_job', { job_ids: ['J1', 'J2'] });
+  assert.ok(q.ok && q.content.saved_count === 2 && done.join() === 'p,q');
+}
 
 // ---- the loop cannot run forever
 globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'get_profile', args: {} } }] } }] }), { status: 200 });

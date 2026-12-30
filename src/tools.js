@@ -146,12 +146,14 @@ export function createTools(env) {
     },
     {
       name: 'save_job',
-      description: 'Saves ONE job to the user’s Saved section so they can apply later. This changes the user’s data — only call it when the user asked you to save something. Needs an id from search_jobs.',
-      parameters: { type: 'object', properties: { job_id: { type: 'string', description: 'Id from search_jobs, e.g. "J3"' } }, required: ['job_id'] },
-      run: async ({ job_id }) => {
-        const j = need(job_id);
-        const res = await env.saveJob(j);
-        return { result: res === 'already' ? 'already saved' : 'saved', job: `${j.title} at ${j.company}` };
+      description: 'Saves one OR SEVERAL jobs to the user’s Saved section so they can apply later. Pass all ids in ONE call. This changes the user’s data — only call it when the user asked you to save something. Needs ids from search_jobs.',
+      parameters: { type: 'object', properties: { job_ids: { type: 'array', items: { type: 'string' }, description: 'Ids from search_jobs, e.g. ["J3"] or ["J3","J4","J5"]' } }, required: ['job_ids'] },
+      run: async ({ job_ids }) => {
+        if (!job_ids.length) throw new Error('job_ids is empty. Pass at least one id such as ["J1"].');
+        const jobs = job_ids.map(need);   // throws a teaching error for the first unknown id, before saving anything
+        const out = [];
+        for (const j of jobs) out.push({ job: `${j.title} at ${j.company}`, result: (await env.saveJob(j)) === 'already' ? 'already saved' : 'saved' });
+        return { saved_count: out.filter(o => o.result === 'saved').length, results: out };
       }
     },
     {
